@@ -42,12 +42,14 @@ Quando o Discord se atualizar, o Hugin pode sair junto. Basta abrir o `Hugin.exe
 
 ### Atualizações do Hugin
 
-O Hugin consulta as releases estáveis de `rodrigoscode/Hugin` depois que o Discord carrega e, enquanto estiver aberto, a cada seis horas. A consulta usa a API pública do GitHub, sem enviar a sessão do Discord. O intervalo e o cache são preservados entre reinicializações.
+O Hugin consulta as releases estáveis de `rodrigoscode/Hugin` assim que o Discord carrega, sem a espera de 15 segundos e sem reutilizar o intervalo de seis horas da sessão anterior. Havendo uma versão nova verificável, a tela de atualização abre assim que a consulta termina, inclusive se o aviso foi adiado antes de reiniciar. Enquanto o Discord estiver aberto, as consultas periódicas continuam a cada seis horas. A consulta usa a API pública do GitHub, sem enviar a sessão do Discord, e respeita os limites de acesso do GitHub.
 
 Quando há uma versão nova com instalador verificável, a janela **Atualização disponível** abre diretamente com o ícone do Hugin, a versão e as notas da release, inclusive durante uma chamada. A instalação continua bloqueada até encerrar a chamada e a reprodução. O ícone ao lado da **Inbox**, na barra superior do Discord, abre **Novidades do Hugin**: uma bandeja com as cinco releases estáveis mais recentes, suas notas e a versão instalada. A lista usa um cache de 15 minutos e pode exibir dados salvos quando não há conexão. Para verificar uma atualização, use **Verificar atualizações** no rodapé da bandeja ou no menu do botão direito de compartilhar tela.
 
 - **Baixar atualização** baixa e verifica o instalador sem interromper a chamada.
-- **Reiniciar e atualizar** exige uma nova confirmação sua e fica bloqueado durante chamada, transmissão, reprodução ou encerramento de players. Se o estado da chamada não puder ser confirmado, a instalação também fica bloqueada.
+- Ao terminar o download e a verificação, a tela **Atualização pronta** informa que o Discord será fechado e reaberto com a nova versão e oferece **Aceitar** e **Cancelar**.
+- **Aceitar** inicia uma barra de dez segundos. **Cancelar** ou **Escape** interrompem o reinício e mantêm o instalador preparado para depois. Ao completar a barra, o Hugin confere novamente se pode instalar, fecha o Discord, aplica a atualização e reabre o mesmo canal instalado do Discord.
+- O reinício fica bloqueado durante chamada, transmissão, reprodução ou encerramento de players. Se uma chamada começar durante a contagem, ela é cancelada e exige um novo aceite. Se o estado da chamada não puder ser confirmado, a instalação também fica bloqueada.
 - **Depois** adia o aviso por 24 horas; **Ignorar esta versão** silencia aquela release. A consulta manual permite rever seus detalhes.
 - A instalação solicita o encerramento normal do Discord, atualiza os canais instalados que já têm Hugin e reabre o canal de origem. Outros canais com Hugin precisam estar fechados; o atualizador não os encerra à força.
 

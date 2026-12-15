@@ -42,6 +42,8 @@ function watchShareButton() {
  * Starts the share button scan, badges, the server lobby, label polling and the voice channel watch.
  */
 function boot() {
+    // Start the updater before optional Discord DOM integrations can fail.
+    watchUpdates();
     ensureFonts().catch(err => log("ensureFonts threw:", err));
     render();
     watchProbing();
@@ -57,7 +59,6 @@ function boot() {
         setInterval(checkDiscordCompatibility, 5000);
     }).catch(err => log('compatibility check:', err));
     watchStreamFrames();
-    watchUpdates();
     watchUpdateShortcut();
     watchCallTiles();
     addEventListener("resize", syncViewBounds);

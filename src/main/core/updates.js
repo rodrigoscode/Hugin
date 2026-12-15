@@ -1,6 +1,7 @@
 /** The renderer requests actions; executable paths, releases and process control stay here. */
 let updateOperation = null, updateRelease = null, updatePrepared = null, updateLastManual = 0;
 let updateSafetyRequest = null;
+let updateStartupChecked = false;
 let releaseHistoryCache = null, releaseHistoryTask = null;
 
 function recentHuginReleases() {
@@ -164,9 +165,11 @@ electron.ipcMain.handle("hugin:update", async (event, request) => {
     try {
         if (action === "check") {
             const manual = request.manual === true;
+            const startup = request.startup === true && !updateStartupChecked;
             if (manual && Date.now() - updateLastManual < 60000) return { ok: false, reason: "retry_later" };
             if (manual) updateLastManual = Date.now();
-            const result = await runUpdateHelper(manual ? ["check", "manual"] : ["check"]);
+            const result = await runUpdateHelper(manual || startup ? ["check", "manual"] : ["check"]);
+            if (startup) updateStartupChecked = true;
             const release = result.release;
             // Only expose the descriptive fields. Download URLs and paths are never accepted from the page.
             updateRelease = result.available && /^v?\d+\.\d+\.\d+$/.test(release?.tag_name) &&

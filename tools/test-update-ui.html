@@ -60,10 +60,11 @@
         releasingStreamFrames.clear(); stores.selectedChannel = null; refreshUpdateModal();
         assert(updateModal.primary.disabled, "Unknown voice state allowed installation");
         stores.selectedChannel = { getVoiceChannelId: () => null }; refreshUpdateModal();
-        assert(!updateModal.primary.disabled && updateModal.primary.textContent === "Reiniciar e atualizar", "Idle installation remained blocked");
+        assert(!updateModal.primary.disabled && updateModal.primary.textContent === "Aceitar", "Idle confirmation remained blocked");
+        assert(root.querySelector('[data-later]').textContent === 'Cancelar' && root.querySelector('h2').textContent === 'Atualização pronta', 'Missing restart confirmation after download');
         passed.push("Unknown calls and active or releasing players fail closed; idle state enables explicit restart");
 
-        const first = root.querySelector(".update-notes"); updateModal.primary.focus();
+        const first = root.querySelector("[data-later]"); updateModal.primary.focus();
         document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));
         assert(root.activeElement === first, "Tab escaped the modal");
         document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
@@ -73,7 +74,7 @@
 
         openUpdateModal();
         native.update = async () => ({ ok: false, reason: "operation_failed", detail: "Checksum mismatch" });
-        await performUpdate();
+        await performUpdate(true);
         assert(updateModal.status.textContent.includes("Checksum mismatch") && !updateUIBusy, "Failure lacked feedback or prevented retry");
         passed.push("Update failures remain visible and release the action for retry");
 
@@ -112,6 +113,47 @@
         assert(!updateModal && !document.querySelector("[data-hugin-update-banner]"), "Completed background download reopened a dismissed notification");
         assert(calls.filter(call => call.action === "later").length === postponements + 1, "Background download did not persist postponement after completion");
         passed.push("Dismissing an active download postpones after completion without showing a banner or reopening the modal");
+
+        // No restart until the downloaded update is accepted, and no install IPC until the bar ends.
+        native.update = async request => { calls.push(request); return { ok: true }; };
+        openUpdateModal();
+        const installsBefore = calls.filter(call => call.action === 'install').length;
+        assert(updateModal.host.shadowRoot.querySelector('[data-later]').textContent === 'Cancelar', 'Ready update has no cancel action');
+        await performUpdate();
+        assert(updateModal.restartDeadline > Date.now() && !updateModal.progress.hidden, 'Accept did not start restart progress');
+        assert(calls.filter(call => call.action === 'install').length === installsBefore, 'Accept restarted before countdown');
+        updateModal.restartDeadline = Date.now() + 5000; refreshUpdateModal();
+        assert(updateModal.progress.value >= 4900 && updateModal.progress.value < 5500, 'Countdown progress is not based on elapsed time');
+        updateModal.host.shadowRoot.querySelector('[data-later]').click();
+        refreshUpdateModal();
+        assert(!updateModal && calls.filter(call => call.action === 'install').length === installsBefore, 'Cancel did not abort restart');
+        passed.push('Download completion asks Accept/Cancel; acceptance starts progress and cancellation never installs');
+
+        openUpdateModal(); await performUpdate();
+        state.channelId = 'joined-during-countdown'; refreshUpdateModal();
+        assert(!updateModal.restartDeadline && updateModal.primary.disabled, 'Joining a call did not cancel countdown');
+        assert(calls.filter(call => call.action === 'install').length === installsBefore, 'Countdown interrupted a call');
+        state.channelId = null; refreshUpdateModal(); await performUpdate();
+        updateModal.restartDeadline = Date.now() - 1; refreshUpdateModal();
+        await Promise.resolve(); await Promise.resolve();
+        assert(calls.filter(call => call.action === 'install').length === installsBefore + 1, 'Finished countdown did not install exactly once');
+        refreshUpdateModal();
+        assert(updateModal.handedOff && updateModal.primary.disabled, 'Handoff allowed a second installation');
+        assert(updateModal.host.shadowRoot.querySelector('[data-later]').disabled, 'Handoff still offers a misleading cancel action');
+        progress({ phase: 'error', detail: 'Discord did not close' });
+        assert(!updateModal.handedOff && !updateModal.primary.disabled && updateModal.status.textContent.includes('Discord did not close'), 'Failed handoff left restart controls locked');
+        passed.push('Call changes abort restart; completed countdown submits one verified installation');
+
+        closeUpdateModal(); updateInfo = null;
+        native.update = async request => { calls.push(request); return request.action === 'check' ? { ...available(), notify: false } : { ok: true }; };
+        whenDiscordMounted = () => Promise.resolve(true);
+        updateUIStarted = false;
+        const startupChecksBefore = calls.filter(call => call.action === 'check' && call.startup).length;
+        watchUpdates();
+        await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+        assert(calls.filter(call => call.action === 'check' && call.startup).length === startupChecksBefore + 1, 'Startup check still waits for a delayed timer');
+        assert(updateModal, 'Startup did not immediately show an available release with a previous postponement');
+        passed.push('Discord mount immediately forces a startup check and opens new-version details');
     }
     tests().then(() => { const out = document.getElementById("result"); out.dataset.status = "pass"; out.textContent = passed.join("\n") + "\nPASS: " + passed.length + " scenarios"; })
         .catch(error => { const out = document.getElementById("result"); out.dataset.status = "fail"; out.textContent = passed.join("\n") + "\n" + error.stack; })

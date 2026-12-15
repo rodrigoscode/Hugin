@@ -51,6 +51,11 @@ func Kill(executable string) bool {
 // Launch starts install, preferring Update.exe over the versioned
 // Discord.exe: the stub is what decides which app-<version> is current.
 func Launch(install Install) {
+	_ = LaunchChecked(install)
+}
+
+// LaunchChecked reports a failed restart instead of silently completing an update.
+func LaunchChecked(install Install) error {
 	var cmd *exec.Cmd
 	if _, err := os.Stat(install.UpdateExecutable); err == nil {
 		cmd = exec.Command(install.UpdateExecutable, "--processStart", install.Branch.Executable)
@@ -58,7 +63,7 @@ func Launch(install Install) {
 		cmd = exec.Command(filepath.Join(install.AppDirectory, install.Branch.Executable))
 	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: createNoWindow, HideWindow: true}
-	_ = cmd.Start()
+	return cmd.Start()
 }
 
 // WaitUntilStopped polls IsRunning(executable) until it returns false or the

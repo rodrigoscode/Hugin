@@ -102,6 +102,16 @@ test("release checking exposes descriptions and never accepts executable paths f
     assert.deepEqual(a.external, ["https://github.com/rodrigoscode/Hugin/releases/tag/v1.0.11"]);
 });
 
+test('startup checks bypass the normal release cache once without consuming the manual check allowance', async () => {
+    const a = app();
+    assert.equal((await a.action({ action: 'check', startup: true })).ok, true);
+    assert.deepEqual(a.calls[0].args, ['update', 'check', 'manual']);
+    assert.equal((await a.action({ action: 'check', startup: true })).ok, true);
+    assert.deepEqual(a.calls[1].args, ['update', 'check']);
+    assert.equal((await a.action({ action: 'check', manual: true })).ok, true);
+    assert.deepEqual(a.calls[2].args, ['update', 'check', 'manual']);
+});
+
 test("downloads are single-flight and require a selected release", async () => {
     const a = app();
     assert.equal((await a.action({ action: "download" })).ok, false);

@@ -173,7 +173,9 @@ func RunUpdate(args []string, loadPayload PayloadLoader, loadSounds SoundsLoader
 		if err != nil {
 			return fail(err)
 		}
-		discordinstall.Launch(current)
+		if err := discordinstall.LaunchChecked(current); err != nil {
+			return fail(fmt.Errorf("update installed but Discord could not be reopened: %w", err))
+		}
 		updateMessage(map[string]any{"type": "result", "result": map[string]bool{"ok": true}})
 		return 0
 	default:

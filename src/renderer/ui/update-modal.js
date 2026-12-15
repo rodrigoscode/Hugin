@@ -49,7 +49,15 @@ function updateError(result) {
 function refreshUpdateModal() {
     if (!updateModal) return;
     const { primary, status } = updateModal;
-    primary.textContent = updateInfo?.prepared ? "Reiniciar e atualizar" : "Baixar atualização";
+    const root = updateModal.host.shadowRoot;
+    const prepared = Boolean(updateInfo?.prepared);
+    root.querySelector('h2').textContent = prepared ? 'Atualização pronta' : 'Atualização disponível';
+    root.querySelector('.update-notes').hidden = prepared;
+    root.querySelector('[data-github]').hidden = prepared;
+    root.querySelector('[data-ignore]').hidden = prepared;
+    root.querySelector('[data-later]').textContent = prepared ? 'Cancelar' : 'Depois';
+    root.querySelector('[data-later]').disabled = updateUIPhase === 'install' || Boolean(updateModal.handedOff);
+    primary.textContent = prepared ? "Aceitar" : "Baixar atualização";
     const safety = updatePlaybackSafety();
     primary.disabled = updateUIBusy || !updateInfo?.available || (updateInfo.prepared && !safety.idle);
     updateModal.host.shadowRoot.querySelector("[data-ignore]").disabled = updateUIBusy;
@@ -60,16 +68,39 @@ function refreshUpdateModal() {
         status.textContent = `Baixando atualização… ${Math.floor(Math.min(done / total, 1) * 100)}%`;
     }
     if (!updateUIBusy && !updateModal.error) status.textContent = updateInfo?.prepared ?
-        (safety.idle ? "Tudo pronto. A instalação fechará e reabrirá o Discord." :
+        (safety.idle ? "O Discord será fechado e reaberto com a nova versão. Clique em Aceitar para reiniciar em 10 segundos ou em Cancelar para continuar usando o Discord." :
             safety.known ? "Atualização pronta. Encerre a chamada e a reprodução para instalar." :
                 "Atualização pronta. Ainda não foi possível confirmar o estado da chamada.") :
         "O download não interrompe sua chamada. A instalação exige reiniciar o Discord.";
+    if (prepared && !updateUIBusy && !updateModal.restartDeadline) updateModal.progress.hidden = true;
+    if (updateModal.handedOff) {
+        primary.disabled = true; status.textContent = 'Reiniciando o Discord com a nova versão…'; return;
+    }
+    if (updateModal.restartDeadline) {
+        if (!safety.known || !safety.idle) {
+            updateModal.restartDeadline = null; updateModal.progress.hidden = true;
+            status.textContent = 'Reinício cancelado: encerre a chamada e a reprodução e aceite novamente.';
+            return;
+        }
+        const remaining = Math.max(0, updateModal.restartDeadline - Date.now());
+        updateModal.progress.hidden = false; updateModal.progress.max = 10000; updateModal.progress.value = 10000 - remaining;
+        updateModal.progress.setAttribute('aria-label', 'Tempo até reiniciar o Discord');
+        primary.disabled = true; primary.textContent = `Reiniciando em ${Math.ceil(remaining / 1000)} s`;
+        status.textContent = 'O Discord será fechado, atualizado e aberto novamente. Você ainda pode cancelar.';
+        if (!remaining && !updateUIBusy) { updateModal.restartDeadline = null; performUpdate(true); }
+    }
 }
 
-async function performUpdate() {
+async function performUpdate(installApproved = false) {
     if (updateUIBusy || !updateInfo?.available) return;
     const action = updateInfo.prepared ? "install" : "download";
     if (action === "install" && !updatePlaybackSafety().idle) return;
+    if (action === 'install' && installApproved !== true) {
+        if (!updateModal || updateModal.restartDeadline) return;
+        updateModal.error = false;
+        updateModal.restartDeadline = Date.now() + 10000;
+        refreshUpdateModal(); return;
+    }
     updateUIBusy = true;
     updateUIPhase = action; updateDownloadProgress = null;
     if (updateModal) { updateModal.error = false; updateModal.status.textContent = action === "install" ? "Preparando reinicialização…" : "Baixando e verificando atualização…"; }
@@ -78,6 +109,7 @@ async function performUpdate() {
         const result = await native.update({ action, safety: updatePlaybackSafety() });
         if (!result?.ok) throw result;
         if (action === "download") updateInfo.prepared = true;
+        else if (updateModal) updateModal.handedOff = true;
     } catch (result) {
         if (updateModal) { updateModal.error = true; updateModal.status.textContent = updateError(result); }
         else showDiagnosticStatus(updateError(result), 8000);
@@ -122,31 +154,32 @@ function openUpdateModal() {
         } catch (result) { if (updateModal) { updateModal.error = true; updateModal.status.textContent = updateError(result); } }
     };
     dialog.querySelector("[data-github]").onclick = () => native.update({ action: "release" }).catch(() => {});
-    const primary = dialog.querySelector("[data-primary]"); primary.onclick = performUpdate;
+    const primary = dialog.querySelector("[data-primary]"); primary.onclick = () => performUpdate();
     const onKey = event => {
-        if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); later(); }
+        if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); if (updateUIPhase !== 'install' && !updateModal?.handedOff) later(); }
         if (event.key === "Tab") {
-            const focusable = [...dialog.querySelectorAll("button:not(:disabled),[tabindex='0']")];
+            const focusable = [...dialog.querySelectorAll("button:not(:disabled),[tabindex='0']")]
+                .filter(element => element.getClientRects().length && !element.closest('[hidden]'));
             const first = focusable[0], last = focusable[focusable.length - 1];
             if (event.shiftKey && root.activeElement === first) { event.preventDefault(); last.focus(); }
             else if (!event.shiftKey && root.activeElement === last) { event.preventDefault(); first.focus(); }
         }
     };
     updateModal = { host, primary, status: dialog.querySelector(".update-status"), progress: dialog.querySelector("progress"),
-        error: false, previous: document.activeElement, onKey, timer: setInterval(refreshUpdateModal, 1000) };
+        error: false, restartDeadline: null, handedOff: false, previous: document.activeElement, onKey, timer: setInterval(refreshUpdateModal, 250) };
     document.addEventListener("keydown", onKey, true);
     shade.append(dialog); root.append(shade); refreshUpdateModal(); dialog.querySelector("[data-later]").focus();
 }
 
-async function checkHuginUpdates(manual = false) {
+async function checkHuginUpdates(manual = false, startup = false) {
     if (!native.update || updateUIBusy) return;
     if (manual && updateInfo?.available) { openUpdateModal(); return; }
     updateUIBusy = true;
     try {
-        const result = await native.update({ action: "check", manual });
+        const result = await native.update({ action: "check", manual, startup });
         if (!result?.ok) { if (manual) showDiagnosticStatus(updateError(result), 8000); return; }
         updateInfo = result;
-        if (result.available && (manual || result.notify)) {
+        if (result.available && (manual || startup || result.notify)) {
             openUpdateModal();
         } else if (manual) showDiagnosticStatus(result.warning ? "A release mais recente ainda não possui um instalador verificável." : "O Hugin já está atualizado.", 5000);
     } catch { if (manual) showDiagnosticStatus("Não foi possível verificar atualizações. Tente novamente.", 6000); }
@@ -168,7 +201,10 @@ function watchUpdates() {
     native.onUpdateSafetyRequest?.(token => native.updateSafetyReply(token, updatePlaybackSafety()));
     native.onUpdateProgress?.(progress => {
         if (progress.phase === "error") {
-            if (updateModal) { updateModal.error = true; updateModal.status.textContent = updateError(progress); }
+            if (updateModal) {
+                updateModal.handedOff = false; updateModal.restartDeadline = null;
+                updateModal.error = true; updateModal.status.textContent = updateError(progress); refreshUpdateModal();
+            }
             else showDiagnosticStatus(updateError(progress), 10000);
             return;
         }
@@ -179,6 +215,6 @@ function watchUpdates() {
         updateModal.progress.hidden = false; updateModal.progress.max = total; updateModal.progress.value = Math.min(done, total);
         updateModal.status.textContent = `Baixando atualização… ${Math.floor(Math.min(done / total, 1) * 100)}%`;
     });
-    whenDiscordMounted().then(mounted => { if (mounted) setTimeout(() => checkHuginUpdates(), 15000); }).catch(() => {});
+    whenDiscordMounted().then(mounted => { if (mounted) checkHuginUpdates(false, true); }).catch(() => {});
     setInterval(() => { if (!updateModal) checkHuginUpdates(); }, 6 * 60 * 60 * 1000);
 }

@@ -86,6 +86,35 @@ func TestCheckCacheETagAndPreferences(t *testing.T) {
 	}
 }
 
+func TestForcedStartupCheckRefreshesPreviousSessionCache(t *testing.T) {
+	s := New(t.TempDir(), "1.0.10")
+	now := time.Now()
+	s.Now = func() time.Time { return now }
+	if err := s.SaveState(State{NextCheck: now.Add(Interval), Release: releaseFixture()}); err != nil {
+		t.Fatal(err)
+	}
+	requests := 0
+	s.Client.Transport = transport(func(r *http.Request) (*http.Response, error) {
+		requests++
+		release := releaseFixture()
+		release.Tag = "v1.0.13"
+		release.URL = strings.ReplaceAll(release.URL, "v1.0.11", release.Tag)
+		for i := range release.Assets {
+			release.Assets[i].URL = strings.ReplaceAll(release.Assets[i].URL, "v1.0.11", release.Tag)
+		}
+		data, _ := json.Marshal(release)
+		return response(http.StatusOK, string(data)), nil
+	})
+	cached, err := s.Check(context.Background(), false)
+	if err != nil || cached.Release == nil || cached.Release.Tag != "v1.0.11" || requests != 0 {
+		t.Fatalf("unexpected cached check: %+v %v %d", cached, err, requests)
+	}
+	fresh, err := s.Check(context.Background(), true)
+	if err != nil || fresh.Release == nil || fresh.Release.Tag != "v1.0.13" || requests != 1 {
+		t.Fatalf("startup reused stale release: %+v %v %d", fresh, err, requests)
+	}
+}
+
 func TestRateLimitAlsoBlocksManualChecks(t *testing.T) {
 	s := New(t.TempDir(), "1.0.10")
 	calls := 0
