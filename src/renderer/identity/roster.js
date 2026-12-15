@@ -13,7 +13,7 @@ function nameFromAvatar(img) {
     let node = img.parentElement;
 
     for (let depth = 0; node && depth < 6; depth++, node = node.parentElement) {
-        const avatarImgs = node.querySelectorAll?.('img[src*="/avatars/"], img[src*="/embed/avatars/"]');
+        const avatarImgs = node.querySelectorAll?.(DISCORD_SELECTORS.allAvatars);
         if ((avatarImgs?.length ?? 0) > 1) return "";
         const firstLine = (node.innerText || "")
             .split("\n")
@@ -69,7 +69,7 @@ async function refreshRoster(channelId) {
     render();
 }
 
-const DISCONNECT_LABELS = [/desconectar/i, /sair do canal/i, /disconnect/i, /leave (voice|call)/i];
+const DISCONNECT_LABELS = DISCORD_DISCONNECT_LABELS;
 
 /**
  * The current voice channel, from the voice panel's channel link, found through the disconnect button.
@@ -77,7 +77,7 @@ const DISCONNECT_LABELS = [/desconectar/i, /sair do canal/i, /disconnect/i, /lea
 function voiceChannelInfo() {
     try {
         let node = null;
-        for (const el of document.querySelectorAll("button[aria-label], div[role='button'][aria-label]")) {
+        for (const el of document.querySelectorAll(DISCORD_SELECTORS.labelledButtons)) {
             const label = el.getAttribute("aria-label") ?? "";
             if (DISCONNECT_LABELS.some(rx => rx.test(label))) {
                 node = el;
@@ -86,7 +86,7 @@ function voiceChannelInfo() {
         }
         if (!node) return null;
         for (let depth = 0; node && depth < 8; depth++, node = node.parentElement) {
-            const link = node.querySelector?.('a[href*="/channels/"]');
+            const link = node.querySelector?.(DISCORD_SELECTORS.channelLink);
             if (!link) continue;
             const match = /\/channels\/(@me|\d+)\/(\d+)/.exec(link.getAttribute("href") ?? "");
             if (!match) continue;
@@ -116,12 +116,12 @@ function voiceChannelId() {
     return voiceChannelInfo()?.id ?? null;
 }
 
-const SETTINGS_LABELS = [/configura[cc\u00e7][oo\u00f5]es de usu[aa\u00e1]rio/i, /user settings/i, /configura/i];
+const SETTINGS_LABELS = DISCORD_SETTINGS_LABELS;
 
 function userPanelAvatar() {
     try {
         let best = null;
-        for (const img of document.querySelectorAll('img[src*="/avatars/"]')) {
+        for (const img of document.querySelectorAll(DISCORD_SELECTORS.avatars)) {
             const r = img.getBoundingClientRect();
             if (!r.width) continue;
             if (r.left > 360) continue;
@@ -134,7 +134,7 @@ function userPanelAvatar() {
         }
         if (best) return best.img;
         let node = null;
-        for (const el of document.querySelectorAll("button[aria-label], div[role='button'][aria-label]")) {
+        for (const el of document.querySelectorAll(DISCORD_SELECTORS.labelledButtons)) {
             const label = el.getAttribute("aria-label") ?? "";
             if (SETTINGS_LABELS.some(rx => rx.test(label))) {
                 node = el;
@@ -142,7 +142,7 @@ function userPanelAvatar() {
             }
         }
         for (let depth = 0; node && depth < 8; depth++, node = node.parentElement) {
-            const img = node.querySelector?.('img[src*="/avatars/"]');
+            const img = node.querySelector?.(DISCORD_SELECTORS.avatars);
             if (img?.getAttribute("src")) return img;
         }
     } catch {}

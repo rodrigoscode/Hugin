@@ -44,7 +44,7 @@ Quando o Discord se atualizar, o Hugin pode sair junto. Basta abrir o `Hugin.exe
 
 O Hugin consulta as releases estáveis de `rodrigoscode/Hugin` depois que o Discord carrega e, enquanto estiver aberto, a cada seis horas. A consulta usa a API pública do GitHub, sem enviar a sessão do Discord. O intervalo e o cache são preservados entre reinicializações.
 
-Quando há uma versão nova com instalador verificável, a janela **Atualização disponível** abre diretamente com o ícone do Hugin, a versão e as notas da release, inclusive durante uma chamada. A instalação continua bloqueada até encerrar a chamada e a reprodução. Também é possível clicar com o botão direito no botão de compartilhar tela do Hugin e escolher **Verificar atualizações**.
+Quando há uma versão nova com instalador verificável, a janela **Atualização disponível** abre diretamente com o ícone do Hugin, a versão e as notas da release, inclusive durante uma chamada. A instalação continua bloqueada até encerrar a chamada e a reprodução. O ícone ao lado da **Inbox**, na barra superior do Discord, abre **Novidades do Hugin**: uma bandeja com as cinco releases estáveis mais recentes, suas notas e a versão instalada. A lista usa um cache de 15 minutos e pode exibir dados salvos quando não há conexão. Para verificar uma atualização, use **Verificar atualizações** no rodapé da bandeja ou no menu do botão direito de compartilhar tela.
 
 - **Baixar atualização** baixa e verifica o instalador sem interromper a chamada.
 - **Reiniciar e atualizar** exige uma nova confirmação sua e fica bloqueado durante chamada, transmissão, reprodução ou encerramento de players. Se o estado da chamada não puder ser confirmado, a instalação também fica bloqueada.
@@ -110,11 +110,19 @@ Algumas opções úteis: `--no-kill` (não fecha o Discord), `--no-launch` (não
 - **No Windows 10 a transmissão fica perto de 30 fps com a janela coberta.** O Windows 10 limita a captura de janelas que não estão visíveis.
 - **Fechei o aplicativo que estava transmitindo.** A transmissão termina sozinha, como no Discord.
 
+### Qualidade recebida e compatibilidade
+
+No palco da transmissão, uma pequena seta ao lado de **Parar de assistir** abre a qualidade recebida: resolução, FPS, bitrate de vídeo e perda de pacotes de vídeo, quando o VDO.Ninja disponibiliza esses dados. As medidas pertencem à conexão deste player e podem diferir da qualidade escolhida por quem transmite. Em tela dividida, cada transmissão tem seus próprios dados.
+
+A coleta ocorre a cada dois segundos enquanto o painel está aberto. Dados sem resposta por seis segundos aparecem como **Indisponível**. Feche com a seta, **Escape** ou um clique fora. Escape fecha primeiro o painel, preservando o palco.
+
+Se uma integração com o Discord permanecer indisponível por pelo menos 15 segundos, um pequeno aviso aparece no canto inferior. Passe o mouse, foque ou clique para ler o motivo. Ele desaparece quando a integração se recupera. Recursos desativados na configuração não geram aviso por estarem desativados.
+
 ### Copiar diagnóstico de uma sessão
 
 Se encontrar um problema, clique com o botão direito no botão de compartilhar tela do Hugin e escolha **Copiar diagnóstico**. Com o botão em foco, também é possível abrir esse menu com **Shift+F10** ou a tecla de menu de contexto. A ação funciona mesmo sem uma transmissão ativa e não abre o seletor de fontes.
 
-A opção também aparece nos menus de gerenciamento da transmissão e de espectador. No PiP, clique com o botão direito no player. Aguarde a confirmação de cópia e cole o relatório na issue junto com os passos para reproduzir o problema.
+A opção também aparece no menu de contexto de espectador. No PiP, clique com o botão direito no player. Aguarde a confirmação de cópia e cole o relatório na issue junto com os passos para reproduzir o problema.
 
 O relatório contém versões, estado dos players, configurações solicitadas de captura e áudio, dados de tracks observados quando disponíveis e até 300 eventos recentes dos últimos 30 minutos. O histórico fica apenas na memória do processo e é perdido ao encerrar o Discord. São usados identificadores locais, sem nomes de janelas, IDs reais de usuários/canais/salas, senhas, tokens ou URLs de transmissão; o `log.txt` não é anexado.
 
@@ -136,7 +144,7 @@ Depois de gerar o payload com `go run ./tools/bundle`, execute:
 
 ```powershell
 go test ./...
-node --test tools/test-capture.cjs tools/test-diagnostics.cjs tools/test-updates.cjs
+node --test tools/test-capture.cjs tools/test-diagnostics.cjs tools/test-updates.cjs tools/test-quality-compatibility.cjs
 node tools/run-stage-tests.cjs
 ```
 
@@ -161,5 +169,7 @@ A versão de referência está em `internal/version/version.go`; o bundler a inj
 - `internal/updater/` e `internal/cli/update.go`: releases, download verificado, exclusão mútua e instalação com recuperação.
 - `src/main/core/updates.js` e `src/renderer/ui/update-modal.js`: coordenação de atualização, proteção de chamadas e interface.
 - `src/renderer/captures/`: markup e estilos capturados da interface do Discord.
+- `src/renderer/discord/compatibility.js`: seletores nativos compartilhados, contratos de módulos/React e avisos de compatibilidade; `discord/webpack.js` concentra a descoberta de stores e bibliotecas.
+- `src/renderer/stage/received-quality.js`: normalização das métricas inbound e painel de qualidade recebida.
 
 Os arquivos `src/main/modules.txt` e `src/renderer/modules.txt` definem a ordem de concatenação dos módulos, que compartilham escopo dentro de cada bundle. Ao adicionar um módulo, inclua-o no manifesto correspondente e execute o build para conferir as referências.

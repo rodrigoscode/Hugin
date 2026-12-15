@@ -14,6 +14,7 @@ captures/spinner.capture.js
 captures/settings.capture.js
 captures/stage-menu.capture.js
 discord/network.js
+discord/compatibility.js
 discord/webpack.js
 media/sounds.js
 identity/ids.js
@@ -24,6 +25,8 @@ core/state.js
 ui/foundation.js
 ui/diagnostics.js
 ui/update-modal.js
+ui/release-tray.js
+ui/update-shortcut.js
 stage/view-bounds.js
 ui/gear-animation.js
 ui/share-quality.js
@@ -43,6 +46,7 @@ live/call-tiles.js
 live/preview.js
 ui/discord-popout.js
 stage/stream-frame.js
+stage/received-quality.js
 stage/pip-spring.js
 stage/pip-drag.js
 stage/pip.js

@@ -2,9 +2,13 @@
 const DIAGNOSTIC_UI_CSS = `
     .diagnostic-menu { position:fixed; min-width:220px; padding:6px; border-radius:8px; pointer-events:auto;
         background:var(--background-floating,#18191c); color:var(--text-normal,#dbdee1); box-shadow:0 8px 24px #0006; }
-    [data-hugin-diagnostic-action] { display:block; width:100%; min-height:32px; padding:6px 8px; border:0;
-        border-radius:4px; background:transparent; color:inherit; font:inherit; text-align:left; cursor:pointer; }
-    [data-hugin-diagnostic-action]:is(:hover,:focus-visible) { background:var(--background-mod-subtle,#ffffff14); outline:2px solid transparent; }
+    [data-hugin-diagnostic-action] { display:flex; align-items:center; gap:8px; box-sizing:border-box; width:100%; min-height:32px; padding:6px 8px; border:0;
+        border-radius:4px; background:transparent; color:var(--interactive-normal,#b5bac1); font:500 14px/20px var(--font-primary,sans-serif); text-align:left; cursor:pointer; }
+    [data-hugin-diagnostic-action] svg { width:20px; height:20px; flex:none; }
+    [data-hugin-diagnostic-action] span { white-space:nowrap; }
+    [data-hugin-diagnostic-action]:is(:hover,:focus-visible) { background:var(--background-mod-subtle,#ffffff14); color:var(--interactive-hover,#dbdee1); outline:2px solid transparent; }
+    [data-hugin-diagnostic-action]:focus-visible { outline-color:var(--focus-primary,#00a8fc); outline-offset:-2px; }
+    [data-hugin-diagnostic-separator] { height:1px; margin:8px 0; background:var(--background-modifier-accent,#ffffff14); }
     .diagnostic-status { position:fixed; right:20px; bottom:24px; max-width:360px; padding:12px 16px; border-radius:8px;
         background:var(--background-floating,#18191c); color:var(--text-normal,#dbdee1); box-shadow:0 8px 24px #0006; pointer-events:auto; }
 `;
@@ -75,14 +79,21 @@ function appendDiagnosticMenuItem(menu, onSelect = () => {}) {
     button.type = "button";
     button.setAttribute("role", "menuitem");
     button.setAttribute("data-hugin-diagnostic-action", "");
-    button.textContent = "Copiar diagnóstico";
+    button.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="8" y="7" width="12" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h2"/></svg><span>Copiar diagnóstico</span>';
     button.addEventListener("click", event => {
         event.preventDefault();
         event.stopPropagation();
         onSelect();
         copySessionDiagnostic();
     });
-    menu.appendChild(button);
+    const scroller = menu.querySelector('[class*="scroller_c1e9c4"]');
+    if (scroller) {
+        menu.style.setProperty('--custom-menu-flexible-min-width', '260px');
+        const separator = document.createElement('div');
+        separator.setAttribute('role', 'separator');
+        separator.setAttribute('data-hugin-diagnostic-separator', '');
+        scroller.append(separator, button);
+    } else menu.appendChild(button);
     return button;
 }
 

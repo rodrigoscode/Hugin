@@ -40,8 +40,8 @@ function bindFullscreen(node) {
     const enterIcon = icon?.innerHTML ?? "";
     const container = node.querySelector('[class*="callContainer_cb9592"]');
     const hadNoChat = node.classList.contains("noChat_cb9592");
-    const callContainer = node.parentElement?.closest('[class*="callContainer_"]') ?? null;
-    const callView = callContainer?.parentElement?.closest('[class*="wrapper_"]') ?? null;
+    const callContainer = node.parentElement?.closest(DISCORD_SELECTORS.callContainer) ?? null;
+    const callView = callContainer?.parentElement?.closest(DISCORD_SELECTORS.wrapper) ?? null;
     const target = (callView && document.getElementById("app-mount")) || node;
     let saved = null;
 
@@ -49,8 +49,8 @@ function bindFullscreen(node) {
         if (!callView) return;
 
         if (on && !saved) {
-            const base = callView.closest('[class*="base_"]');
-            const sidebar = base?.querySelector('[class*="sidebar_"]');
+            const base = callView.closest(DISCORD_SELECTORS.base);
+            const sidebar = base?.querySelector(DISCORD_SELECTORS.sidebar);
 
             saved = {
                 base,

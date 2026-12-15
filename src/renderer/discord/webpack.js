@@ -37,20 +37,23 @@ function acquireWebpackRequire() {
  * Looks up whichever Discord stores are still missing. Returns true once none are left.
  */
 function acquireStores() {
+    if (!config.enableWebpackHook) {
+        setDiscordCompatibility('stores', true, '');
+        return true;
+    }
     const req = config.enableWebpackHook ? acquireWebpackRequire() : null;
 
     if (!req?.c) {
-        log("webpack: not obtained");
-        return true;
+        setDiscordCompatibility('stores', false, 'Alguns recursos internos do Discord não puderam ser acessados.');
+        return false;
     }
 
     const previous = REQUIRED_STORES.filter(name => stores[name]).length;
-    stores.selectedChannel ??= findByProps("getVoiceChannelId");
-    stores.currentUser ??= findByProps("getCurrentUser");
-    stores.users ??= findByProps("getUser", "getUsers");
-    stores.voiceStates ??= findByProps("getVoiceStatesForChannel");
-    stores.mediaEngine ??= findByProps("getInputDeviceId", "getInputDevices");
+    for (const [name, props] of Object.entries(DISCORD_STORE_CONTRACTS)) {
+        if (!discordStoreSupports(stores[name], props)) stores[name] = findByProps(...props);
+    }
     const current = REQUIRED_STORES.filter(name => stores[name]).length;
+    setDiscordCompatibility('stores', current === REQUIRED_STORES.length, 'Alguns recursos internos do Discord não puderam ser acessados.');
 
     if (native.debug && (current !== previous || previous === 0)) {
         log(
@@ -89,23 +92,47 @@ function inputDeviceName() {
 }
 
 function findByProps(...props) {
-    if (!webpackRequire?.c) return null;
-
-    for (const id in webpackRequire.c) {
-        let exports;
-        try {
-            exports = webpackRequire.c[id]?.exports;
-        } catch {
-            continue;
-        }
-        if (!exports) continue;
-        for (const candidate of [exports, exports.default, exports.Z, exports.ZP, exports.A]) {
-            try {
-                if (!candidate || (typeof candidate !== "object" && typeof candidate !== "function")) continue;
-                if (props.every(prop => candidate[prop] !== undefined)) return candidate;
-            } catch {}
+    for (const exports of discordCachedExports()) {
+        for (const candidate of discordModuleCandidates(exports)) {
+            if (discordStoreSupports(candidate, props)) return candidate;
         }
     }
 
     return null;
+}
+
+let discordLottie = null;
+
+/**
+ * Finds Discord's bundled lottie-web among the webpack modules.
+ */
+function findLottie() {
+    if (discordLottie) return discordLottie;
+    if (!webpackRequire?.m) return null;
+
+    for (const [id, factory] of Object.entries(webpackRequire.m)) {
+        let source;
+        try {
+            source = String(factory);
+        } catch {
+            continue;
+        }
+        if (source.length < 50000 || !source.includes("loadAnimation")) continue;
+        if (!source.includes("bodymovin") && !source.includes("lottie")) continue;
+        try {
+            const webpackModule = webpackRequire(id);
+            const lib =
+                typeof webpackModule?.loadAnimation === "function"
+                    ? webpackModule
+                    : typeof webpackModule?.default?.loadAnimation === "function"
+                      ? webpackModule.default
+                      : null;
+            if (lib) {
+                discordLottie = lib;
+                break;
+            }
+        } catch {}
+    }
+
+    return discordLottie;
 }

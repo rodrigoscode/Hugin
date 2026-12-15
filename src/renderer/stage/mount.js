@@ -28,6 +28,7 @@ function closeWatchScreen(options = {}) {
     watchScreen.observer?.disconnect();
     watchScreen.chatObserver?.disconnect();
     watchScreen.stopIdle?.();
+    watchScreen.stopReceivedQuality?.();
     watchScreen.disableZoom?.();
     watchScreen.disableFullscreen?.();
     closeStageMenu();
@@ -50,7 +51,7 @@ function closeWatchScreen(options = {}) {
 
 const DROPPED_WATCH_CONTROLS = [
     'button[aria-label="Nova Janela"]',
-    'button[aria-label="Mostrar chat"]',
+    DISCORD_SELECTORS.nativeChatButton,
     'button[aria-label="Começar Atividade"]',
     'button[aria-label="Abrir efeitos sonoros"]',
     'button[aria-label="Mais opções"]',
@@ -110,7 +111,7 @@ function dropWatchControls(node, options = {}) {
         '[class*="buttonSection__"], [class*="attachedCaretButtonContainer"]'
     )) {
         for (const child of [...section.children]) {
-            const hasControl = child.querySelector("button, [role='button']");
+            const hasControl = child.querySelector(DISCORD_SELECTORS.buttons);
             const box = child.getBoundingClientRect();
             if (!hasControl && box.width < 2 && box.height < 2) {
                 child.remove();
@@ -317,11 +318,13 @@ function mountWatchScreen(item, operation = null) {
     const primaryItem = watchItems[0] ?? item;
 
     if (!page) {
+        setDiscordCompatibility('stage', false, 'A área do Discord para abrir a transmissão não foi encontrada.');
         recordDiagnostic("playback.failed", { operation, reason: "unavailable" });
         dropStreamFrame();
         log("chat area not found; stage not mounted");
         return;
     }
+    setDiscordCompatibility('stage', true, '');
 
     closeWatchScreen({
         keepFrame: true
@@ -413,7 +416,7 @@ function mountWatchScreen(item, operation = null) {
     }
 
     const hostElement = nativeCallContainer(page);
-    const nativeCallScreen = hostElement?.parentElement?.closest('[class*="wrapper_"]') ?? hostElement;
+    const nativeCallScreen = hostElement?.parentElement?.closest(DISCORD_SELECTORS.wrapper) ?? hostElement;
     let hidden = [];
 
     if (hostElement) {
@@ -429,8 +432,8 @@ function mountWatchScreen(item, operation = null) {
         page.appendChild(node);
     }
 
-    node.querySelector('[class*="chatIcon__"]')
-        ?.closest("button, [role='button']")
+    node.querySelector(DISCORD_SELECTORS.chatIcon)
+        ?.closest(DISCORD_SELECTORS.buttons)
         ?.addEventListener("click", event => {
             event.preventDefault();
             event.stopPropagation();
@@ -441,9 +444,9 @@ function mountWatchScreen(item, operation = null) {
             }
 
             const candidates = [
-                ...nativeCallScreen.querySelectorAll('button[aria-label="Mostrar chat"]'),
-                ...[...nativeCallScreen.querySelectorAll('[class*="chatIcon__"]')].map(icon =>
-                    icon.closest("button, [role='button']")
+                ...nativeCallScreen.querySelectorAll(DISCORD_SELECTORS.nativeChatButton),
+                ...[...nativeCallScreen.querySelectorAll(DISCORD_SELECTORS.chatIcon)].map(icon =>
+                    icon.closest(DISCORD_SELECTORS.buttons)
                 )
             ];
 
@@ -466,7 +469,7 @@ function mountWatchScreen(item, operation = null) {
 
     let chatObserver = null;
     const nativeWrapper = nativeCallScreen;
-    const ourChatButton = node.querySelector('[class*="chatIcon__"]')?.closest("button, [role='button']");
+    const ourChatButton = node.querySelector(DISCORD_SELECTORS.chatIcon)?.closest(DISCORD_SELECTORS.buttons);
 
     if (nativeWrapper && ourChatButton) {
         const reflectChat = () => {
@@ -525,6 +528,7 @@ function mountWatchScreen(item, operation = null) {
         focusedStreamId: null,
         parkedAt: 0
     };
+    watchScreen.stopReceivedQuality = mountReceivedQuality(node, watchScreen.frames);
     recordDiagnostic("playback.mounted", { operation, surface: watchItems.length > 1 ? "grid" : "stage", count: watchItems.length });
 
     watchScreen.exitWatcher = setInterval(() => {

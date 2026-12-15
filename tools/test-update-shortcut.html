@@ -1,0 +1,74 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Hugin Inbox update shortcut tests</title>
+<style>
+.native-toolbar { display:flex; align-items:center; gap:8px; }
+.native-icon { display:flex; align-items:center; justify-content:center; width:24px; height:28px; margin:0 4px; }
+.native-icon svg { width:16px; height:16px; }
+</style>
+<div id="fixture"></div><pre id="result" data-status="running">Running</pre>
+<script src="../src/renderer/discord/compatibility.js"></script>
+<script src="../src/renderer/ui/release-tray.js"></script>
+<script src="../src/renderer/ui/update-shortcut.js"></script>
+<script>
+const VERSION = '1.0.11', BASE_CSS = '';
+let histories = 0;
+const native = { async update(request) {
+    assert(request.action === 'releases', 'Tray attempted an updater operation'); histories++;
+    return { ok: true, current: VERSION, releases: [{ tag:'v1.0.11', name:'v1.0.11', published:'2026-12-15', notes:'# Changes\n- Improved video\n<script>bad()<\/script>' }] };
+} };
+function mountShadow(css) { const host=document.createElement('div'); document.body.append(host); const root=host.attachShadow({mode:'open'}); const style=document.createElement('style');style.textContent=css;root.append(style);return {host,root}; }
+let checks = 0;
+function checkHuginUpdates(manual) { if (manual) checks++; }
+const assert = (condition, message) => { if (!condition) throw Error(message); };
+const fixture = document.getElementById('fixture');
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+async function tests() {
+    fixture.innerHTML = '<header><div class="native-toolbar"><div role="button" tabindex="0" aria-label="Inbox" class="native-icon"><svg></svg></div><button aria-label="Help" class="native-icon" style="margin-left:16px;padding:0;border:0"><svg></svg></button></div></header>';
+    const inbox = fixture.querySelector('[aria-label="Inbox"]');
+    let inboxClicks = 0;
+    inbox.addEventListener('click', () => inboxClicks++);
+    watchUpdateShortcut();
+    let button = fixture.querySelector('[data-hugin-update-shortcut]');
+    assert(button && button.nextElementSibling === inbox && button.className === inbox.className, 'Shortcut is not beside Inbox with matching classes');
+    const ours = button.querySelector('svg').getBoundingClientRect(), originalIcon = inbox.querySelector('svg').getBoundingClientRect();
+    assert(Math.abs(ours.top + ours.height / 2 - originalIcon.top - originalIcon.height / 2) < 0.5, 'Icon is not vertically aligned with Inbox');
+    const helpIcon = fixture.querySelector('[aria-label="Help"] svg').getBoundingClientRect();
+    const center = rect => rect.left + rect.width / 2;
+    assert(Math.abs(center(originalIcon) - center(ours) - (center(helpIcon) - center(originalIcon))) < 0.5, 'Star/Inbox spacing differs from Inbox/Help spacing');
+    button.click(); await delay(0);
+    assert(releaseTray && histories === 1 && checks === 0, 'Click did not open history independently');
+    const trayRoot=releaseTray.host.shadowRoot;
+    assert(trayRoot.querySelector('article').textContent.includes('Improved video'), 'Release notes missing');
+    assert(!trayRoot.querySelector('article script'), 'Untrusted release notes became HTML');
+    assert(trayRoot.querySelector('.badge').textContent === 'Instalada', 'Installed release badge missing');
+    button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    button.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    assert(releaseTray && histories === 2 && checks === 0 && inboxClicks === 0, 'Keyboard did not toggle history');
+    releaseTray.host.shadowRoot.querySelector('[data-check]').click();
+    assert(checks === 1 && !releaseTray, 'Explicit update action did not use the updater');
+    inbox.click(); assert(inboxClicks === 1 && checks === 1, 'Inbox behavior changed');
+    syncUpdateShortcut(); syncUpdateShortcut();
+    assert(fixture.querySelectorAll('[data-hugin-update-shortcut]').length === 1, 'Shortcut duplicated on rescan');
+    const measured = [button, inbox, fixture.querySelector('[aria-label="Help"]')].map(node => center(node.querySelector('svg').getBoundingClientRect()));
+    assert(Math.abs(measured[1] - measured[0] - (measured[2] - measured[1])) < 0.5, 'Repeated scans accumulated spacing');
+    fixture.innerHTML = '<header><button aria-label="Caixa de entrada" class="new-native-icon"><svg></svg></button></header>';
+    await delay(250);
+    button = fixture.querySelector('[data-hugin-update-shortcut]');
+    assert(button?.tagName === 'BUTTON' && button.nextElementSibling?.getAttribute('aria-label') === 'Caixa de entrada', 'Shortcut did not recover after native toolbar remount');
+    button.click(); await delay(0); assert(releaseTray && histories === 3, 'Remounted shortcut lost release history');
+    document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+    assert(!releaseTray && document.activeElement === button, 'Escape did not restore focus');
+    fixture.innerHTML = '<div>Other layout</div>';
+    await delay(250);
+    assert(!document.querySelector('[data-hugin-update-shortcut]'), 'Missing Inbox left a floating shortcut');
+    native.update = null;
+    fixture.innerHTML = '<button aria-label="Inbox">Inbox</button>';
+    syncUpdateShortcut();
+    assert(!fixture.querySelector('[data-hugin-update-shortcut]'), 'Unsupported bridge created a broken button');
+    updateShortcutObserver.disconnect();
+    result.dataset.status = 'pass';
+    result.textContent = 'Native appearance and placement; release history; explicit update action; safe notes; keyboard; preserved Inbox; deduplication; remount and missing-control recovery\nPASS: 6 scenarios';
+}
+tests().catch(error => { updateShortcutObserver?.disconnect(); result.dataset.status = 'fail'; result.textContent = error.stack; });
+</script>

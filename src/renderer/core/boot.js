@@ -51,8 +51,14 @@ function boot() {
     watchLobby();
     watchLabels();
     watchVoiceChannel();
+    whenDiscordMounted().then(mounted => {
+        if (!mounted) return;
+        checkDiscordCompatibility();
+        setInterval(checkDiscordCompatibility, 5000);
+    }).catch(err => log('compatibility check:', err));
     watchStreamFrames();
     watchUpdates();
+    watchUpdateShortcut();
     watchCallTiles();
     addEventListener("resize", syncViewBounds);
 

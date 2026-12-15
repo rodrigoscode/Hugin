@@ -2,15 +2,15 @@
  * Replaces or hijacks Discord's screen-share button and adds the call toolbar shortcut.
  */
 
-const SHARE_LABELS = [/^compartilhar (a |sua )?tela/i, /^compartilhamento de tela/i, /^share (your )?screen/i, /^screen share/i];
+const SHARE_LABELS = DISCORD_SHARE_LABELS;
 
 /**
  * Chat messages and their link embeds never hold the call's share button, though a link's title can start
  * like its label ("Compartilhamento de tela P2P…").
  */
-const CHAT_CONTENT_SELECTOR = '[id^="chat-messages-"], [id^="message-accessories-"], [class*="embedFull"]';
+const CHAT_CONTENT_SELECTOR = DISCORD_SELECTORS.chatContent;
 
-const SHARE_ICON_SIGNATURE = "M19 2a3 3 0 0 1 3 3v6.88";
+const SHARE_ICON_SIGNATURE = DISCORD_SHARE_ICON;
 const ACTIVE_BUTTON_CLASS = "buttonActive_e131a9";
 
 /**
@@ -26,7 +26,7 @@ function restoreOriginalButton() {
         ours.remove();
     }
 
-    for (const el of document.querySelectorAll("button, [role='button']")) {
+    for (const el of document.querySelectorAll(DISCORD_SELECTORS.buttons)) {
         if (!el.__huginReplaced) continue;
         el.style.display = "";
         el.__huginReplaced = false;
@@ -78,9 +78,8 @@ const SUPPRESSED_PRESS_EVENTS = ["pointerdown", "mousedown", "pointerup", "mouse
  * Opens Discord's own screen picker by calling the go-live callback its button already holds.
  */
 function openNativePicker(element) {
-    const fiberKey = Object.keys(element).find(key => key.startsWith("__reactFiber$"));
-    if (!fiberKey) return false;
-    let node = element[fiberKey];
+    let node = discordFiber(element);
+    if (!node) return false;
     let owner = null;
 
     for (let depth = 0; node && depth < 16; depth++, node = node.return) {
@@ -159,12 +158,12 @@ function hijackShare(element) {
 let labelsLogged = false;
 
 function voicePanel() {
-    for (const el of document.querySelectorAll("button[aria-label], div[role='button'][aria-label]")) {
+    for (const el of document.querySelectorAll(DISCORD_SELECTORS.labelledButtons)) {
         const label = el.getAttribute("aria-label") ?? "";
         if (!DISCONNECT_LABELS.some(rx => rx.test(label))) continue;
         let node = el;
         for (let depth = 0; node && depth < 6; depth++, node = node.parentElement) {
-            const buttons = node.querySelectorAll?.("button, [role='button']") ?? [];
+            const buttons = node.querySelectorAll?.(DISCORD_SELECTORS.buttons) ?? [];
             if (buttons.length >= 2) return node;
         }
         return el.parentElement;
@@ -179,7 +178,7 @@ function logPanelLabels() {
     if (!panelNode) return;
     const descriptions = [];
 
-    for (const el of panelNode.querySelectorAll("button, [role='button']")) {
+    for (const el of panelNode.querySelectorAll(DISCORD_SELECTORS.buttons)) {
         const firstClass = String(el.className || "")
             .split(" ")[0]
             .slice(0, 28);
@@ -228,7 +227,7 @@ function takeShareButton(element) {
  * controls, using their button styling, and recreate it when Discord remounts the toolbar.
  */
 function syncCallShareButton() {
-    for (const controls of document.querySelectorAll('[class*="centerControls"]')) {
+    for (const controls of document.querySelectorAll(DISCORD_SELECTORS.centerControls)) {
         if (controls.closest("[data-hugin], [data-hugin-watch-screen]")) continue;
         let button = controls.querySelector("[data-hugin-call-share]");
         if (!state.channelId) {
@@ -236,7 +235,7 @@ function syncCallShareButton() {
             continue;
         }
 
-        const nativeShare = [...controls.querySelectorAll("button, [role='button']")].find(
+        const nativeShare = [...controls.querySelectorAll(DISCORD_SELECTORS.buttons)].find(
             element => !element.hasAttribute("data-hugin-call-share") && isShareButton(element)
         );
         if (nativeShare) {
@@ -245,7 +244,7 @@ function syncCallShareButton() {
         }
 
         if (!button) {
-            const anchor = [...controls.querySelectorAll("button, [role='button']")].find(element =>
+            const anchor = [...controls.querySelectorAll(DISCORD_SELECTORS.buttons)].find(element =>
                 /^(começar atividade|iniciar atividade|start an activity|start activity|abrir efeitos sonoros|open soundboard|mais opções|more options)$/i.test(
                     accessibleName(element).trim()
                 )
@@ -260,7 +259,7 @@ function syncCallShareButton() {
                 const parent = sibling.parentElement;
                 const style = getComputedStyle(parent);
                 const horizontal = style.display.includes("flex") && style.flexDirection.startsWith("row");
-                const hasOtherControl = [...parent.querySelectorAll("button, [role='button']")].some(
+                const hasOtherControl = [...parent.querySelectorAll(DISCORD_SELECTORS.buttons)].some(
                     element => element !== sibling && !sibling.contains(element)
                 );
                 if (horizontal && hasOtherControl) {
@@ -320,7 +319,7 @@ function scanShareButton() {
     let found = false;
 
     for (const element of document.querySelectorAll(
-        "button[aria-label], button[aria-describedby], [role='button'][aria-label], [role='button'][aria-describedby]"
+        DISCORD_SELECTORS.shareCandidates
     )) {
         if (!isShareButton(element)) continue;
         takeShareButton(element);
@@ -330,7 +329,7 @@ function scanShareButton() {
     if (found) return;
 
     for (const icon of document.querySelectorAll(`path[d^="${SHARE_ICON_SIGNATURE}"]`)) {
-        const element = icon.closest("button, [role='button']");
+        const element = icon.closest(DISCORD_SELECTORS.buttons);
         if (element && !element.closest(CHAT_CONTENT_SELECTOR)) takeShareButton(element);
     }
 }

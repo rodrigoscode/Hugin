@@ -2,42 +2,6 @@
  * Discord's animated gear (Lottie) for the share modal's options button.
  */
 
-let discordLottie = null;
-
-/**
- * Finds Discord's bundled lottie-web among the webpack modules.
- */
-function findLottie() {
-    if (discordLottie) return discordLottie;
-    if (!webpackRequire?.m) return null;
-
-    for (const [id, factory] of Object.entries(webpackRequire.m)) {
-        let source;
-        try {
-            source = String(factory);
-        } catch {
-            continue;
-        }
-        if (source.length < 50000 || !source.includes("loadAnimation")) continue;
-        if (!source.includes("bodymovin") && !source.includes("lottie")) continue;
-        try {
-            const webpackModule = webpackRequire(id);
-            const lib =
-                typeof webpackModule?.loadAnimation === "function"
-                    ? webpackModule
-                    : typeof webpackModule?.default?.loadAnimation === "function"
-                      ? webpackModule.default
-                      : null;
-            if (lib) {
-                discordLottie = lib;
-                break;
-            }
-        } catch {}
-    }
-
-    return discordLottie;
-}
-
 /**
  * Plays Discord's Lottie gear animation on click, falling back to a CSS rotation when Discord's Lottie
  * is not loaded.

@@ -483,8 +483,8 @@ function ensureMergedPreviewStyle() {
  */
 function nativeActivitiesCard() {
     return (
-        document.querySelector('[class*="experimentContainer_d7bc5d"] [class*="scroller_d7bc5d"]') ??
-        document.querySelector('[class*="container_d7bc5d"]')
+        document.querySelector(DISCORD_SELECTORS.activityScroller) ??
+        document.querySelector(DISCORD_SELECTORS.activityCard)
     );
 }
 
@@ -504,7 +504,7 @@ function bindCardHover(card) {
  */
 function keepCardInView(card) {
     requestAnimationFrame(() => {
-        const layer = card.closest('[class*="layer_"]') ?? card;
+        const layer = card.closest(DISCORD_SELECTORS.layer) ?? card;
         const overflow = layer.getBoundingClientRect().bottom - (innerHeight - 8);
         const top = parseFloat(layer.style.top);
         if (overflow > 0 && Number.isFinite(top)) layer.style.top = `${Math.max(8, top - overflow)}px`;
@@ -517,7 +517,7 @@ function keepCardInView(card) {
  */
 function observePopoutLayers(fn) {
     const observer = new MutationObserver(() => fn());
-    const containers = document.querySelectorAll('[class*="layerContainer_"]');
+    const containers = document.querySelectorAll(DISCORD_SELECTORS.layers);
 
     for (const container of containers.length ? containers : [document.body]) {
         observer.observe(container, {
@@ -543,7 +543,7 @@ function profilePopoutOpened(preview) {
         popout =>
             !preview.knownPopouts.has(popout) &&
             !popout.contains(preview.section) &&
-            !popout.querySelector('[class*="container_d7bc5d"]')
+            !popout.querySelector(DISCORD_SELECTORS.activityCard)
     );
 }
 

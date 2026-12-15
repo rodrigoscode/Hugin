@@ -6,7 +6,7 @@ const WATCH_SCREEN_MARK = "data-hugin-watch-screen";
 let watchScreen = null;
 
 function chatPage() {
-    return [...document.querySelectorAll('[class^="page_"], [class*=" page_"]')].find(
+    return [...document.querySelectorAll(DISCORD_SELECTORS.page)].find(
         page => !page.closest(`[${WATCH_SCREEN_MARK}]`)
     ) ?? null;
 }
@@ -16,7 +16,7 @@ function chatPage() {
  * Match the module's semantic prefix, since Discord changes its suffix between client builds.
  */
 function nativeCallContainer(page) {
-    return [...(page?.querySelectorAll('[class*="callContainer_"]') ?? [])].find(
+    return [...(page?.querySelectorAll(DISCORD_SELECTORS.callContainer) ?? [])].find(
         container => !container.closest(`[${WATCH_SCREEN_MARK}]`)
     ) ?? null;
 }
@@ -133,7 +133,7 @@ function dropBroadcastButton(node) {
     if (!broadcastBlock) return;
     const section = broadcastBlock.closest('[class*="buttonSection__"]');
     broadcastBlock.remove();
-    if (section) section.style.display = section.querySelector("button, [role='button']") ? "" : "none";
+    if (section) section.style.display = section.querySelector(DISCORD_SELECTORS.buttons) ? "" : "none";
 }
 
 /**
@@ -768,7 +768,7 @@ function showStagePlaceholder(kind) {
     stageView = null;
     syncViewBounds();
 
-    for (const button of next.querySelectorAll("button, [role='button']")) {
+    for (const button of next.querySelectorAll(DISCORD_SELECTORS.buttons)) {
         if (!/fechar/i.test(button.textContent || "")) continue;
         button.addEventListener("click", event => {
             event.preventDefault();

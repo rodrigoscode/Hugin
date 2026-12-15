@@ -32,7 +32,7 @@ jobs:
         run: go test ./...
 
       - name: Test capture isolation, diagnostics and update contracts
-        run: node --test tools/test-capture.cjs tools/test-diagnostics.cjs tools/test-updates.cjs
+        run: node --test tools/test-capture.cjs tools/test-diagnostics.cjs tools/test-updates.cjs tools/test-quality-compatibility.cjs
 
       - name: Test stage, playback, diagnostics and update UI in Edge
         run: node tools/run-stage-tests.cjs

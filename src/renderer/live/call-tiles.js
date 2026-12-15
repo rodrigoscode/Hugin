@@ -227,22 +227,22 @@ function callGridLayout(scroller, cells, extra) {
 
 function releaseCallGrid(grid) {
     grid.removeAttribute(CALL_GRID_MARK);
-    for (const cell of grid.querySelectorAll('[class*="tile_d6271c"]')) cell.style.removeProperty("order");
+    for (const cell of grid.querySelectorAll(DISCORD_SELECTORS.callTile)) cell.style.removeProperty("order");
 }
 
 function syncCallTiles() {
     const nativeTile = watchScreen
         ? null
-        : [...document.querySelectorAll("[data-call-tile]")].find(tile => !tile.closest(`[${CALL_TILE_MARK}]`));
-    const found = nativeTile?.closest('[class*="listItems_"]') ?? null;
-    const cells = found ? [...found.querySelectorAll('[class*="tile_d6271c"]')].filter(cell => !cell.hasAttribute(CALL_TILE_MARK)) : [];
+        : [...document.querySelectorAll(DISCORD_SELECTORS.nativeCallTile)].find(tile => !tile.closest(`[${CALL_TILE_MARK}]`));
+    const found = nativeTile?.closest(DISCORD_SELECTORS.callList) ?? null;
+    const cells = found ? [...found.querySelectorAll(DISCORD_SELECTORS.callTile)].filter(cell => !cell.hasAttribute(CALL_TILE_MARK)) : [];
     const streams = found ? callTileStreams() : [];
     const layout = streams.length && found.parentElement ? callGridLayout(found.parentElement, cells, streams.length) : null;
     const list = layout ? found : null;
 
     for (const cell of document.querySelectorAll(`[${CALL_TILE_MARK}]`)) {
         const owner = cell.getAttribute(CALL_TILE_MARK);
-        if (cell.closest('[class*="listItems_"]') !== list || !streams.some(entry => entry.owner === owner)) cell.remove();
+        if (cell.closest(DISCORD_SELECTORS.callList) !== list || !streams.some(entry => entry.owner === owner)) cell.remove();
     }
 
     for (const row of document.querySelectorAll(`[${CALL_ROW_MARK}]`)) {

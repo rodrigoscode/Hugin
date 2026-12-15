@@ -8,6 +8,8 @@
 <script src="../src/renderer/ui/diagnostics.js"></script>
 <script src="../src/renderer/captures/stream-menu.capture.js"></script>
 <script src="../src/renderer/captures/stage-menu.capture.js"></script>
+<script src="../src/renderer/discord/compatibility.js"></script>
+<script src="../src/renderer/stage/received-quality.js"></script>
 <script src="../src/renderer/stage/watch-screen.js"></script>
 <script src="../src/renderer/stage/context-menu.js"></script>
 <script src="../src/renderer/share-button/stream-menu.js"></script>
@@ -66,17 +68,23 @@
 
         state.broadcasting = true;
         openStreamMenu(button);
-        const liveAction = streamMenu.host.shadowRoot.querySelector("[data-hugin-diagnostic-action]");
-        assert(liveAction, "Broadcast menu has no diagnostic action");
+        assert(!streamMenu.host.shadowRoot.querySelector('[data-hugin-diagnostic-action]'), 'Broadcast menu still duplicates diagnostics');
+        for (const label of ['Qualidade da transmiss\u00e3o', 'Compartilhar \u00e1udio']) {
+            const row = [...streamMenu.node.querySelectorAll('[role^="menuitem"]')].find(node => node.textContent.trim().startsWith(label));
+            assert(row?.querySelector('.iconContainerLeft_c1e9c4 svg'), 'Menu row has no leading icon: ' + label);
+        }
+        closeStreamMenu();
+        button.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
         native.copyDiagnostics = () => Promise.resolve({ ok: true, partial: true });
-        liveAction.click();
+        diagnosticMenu.host.shadowRoot.querySelector('[data-hugin-diagnostic-action]').click();
         await diagnosticCopyTask;
-        assert(!streamMenu && statusText().includes("coleta parcial"), "Live menu did not report a partial collection");
-        passed.push("Broadcast menu exposes diagnostics and indicates partial collection");
+        assert(!diagnosticMenu && statusText().includes('coleta parcial'), 'Context menu did not report a partial collection');
+        passed.push('Broadcast menu uses consistent icons; diagnostics remain in the context menu');
 
         openViewerMenu({ x: 20, y: 20 });
         const viewerAction = stageMenu.host.shadowRoot.querySelector("[data-hugin-diagnostic-action]");
         assert(viewerAction, "Viewer menu has no diagnostic action");
+        assert(viewerAction.parentElement.matches('[class*="scroller_c1e9c4"]'), "Viewer diagnostic action escaped its menu list");
         native.copyDiagnostics = () => Promise.resolve({ ok: false, reason: "copy_failed" });
         viewerAction.click();
         assert(await diagnosticCopyTask === false, "Clipboard failure was reported as success");

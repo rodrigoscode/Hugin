@@ -170,7 +170,7 @@ function openStreamMenu(anchor, options = {}) {
     shell.innerHTML = CAPTURED_STREAM_MENU_HTML;
     const node = shell.firstElementChild;
     root.appendChild(node);
-    appendDiagnosticMenuItem(node, closeStreamMenu);
+    node.style.setProperty('--custom-menu-flexible-min-width', '260px');
     const rows = [...node.querySelectorAll('[class*="item_c1e9c4"]')];
     const byText = text => rows.find(row => (row.textContent || "").trim().startsWith(text));
     const changeRow = byText("Alterar a Transmissão");
@@ -204,6 +204,17 @@ function openStreamMenu(anchor, options = {}) {
     }
 
     const audio = byText("Compartilhar áudio");
+
+    // Use the same leading icon container as the existing native-style rows.
+    const addMenuIcon = (row, paths) => {
+        if (!row || row.querySelector('.iconContainerLeft_c1e9c4')) return;
+        const icon = document.createElement('div');
+        icon.className = 'iconContainerLeft_c1e9c4 iconContainer_c1e9c4';
+        icon.innerHTML = `<svg class="icon_c1e9c4" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+        row.prepend(icon);
+    };
+    addMenuIcon(byText('Qualidade da transmissão'), '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4M7 13V9m5 4V7m5 6v-3"/>');
+    addMenuIcon(audio, '<path d="m11 4-6 5H2v6h3l6 5V4Zm4 4a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>');
 
     if (audio) {
         const checkbox = audio.querySelector('[class*="checkboxOption__714a9"]');
@@ -271,9 +282,11 @@ function openStreamMenu(anchor, options = {}) {
     const reportRow = byText("Relatar um problema");
 
     if (reportRow) {
-        const previous = reportRow.previousElementSibling;
+        const group = reportRow.parentElement;
+        const removed = group?.getAttribute('role') === 'group' && group.children.length === 1 ? group : reportRow;
+        const previous = removed.previousElementSibling;
         if (previous?.getAttribute("role") === "separator") previous.remove();
-        reportRow.remove();
+        removed.remove();
     }
 
     const nub = anchor ? anchor.closest('[class*="contextMenuNub_"]') || anchor : null;

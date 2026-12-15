@@ -4,7 +4,7 @@
 
 // Discord's CSS-module suffixes change between builds (including single/double underscores).
 // Scope the semantic content prefix to voice users so unrelated content is never treated as a row.
-const VOICE_ROW_SELECTOR = '[class*="voiceUser_"] [class*="content_"], [class*="content__07f91"]';
+const VOICE_ROW_SELECTOR = DISCORD_SELECTORS.voiceRows;
 const BADGE_MARK = "data-hugin-live";
 let hoveredVoiceRow = null;
 
@@ -15,9 +15,8 @@ function voiceRowsByUser() {
     const rows = new Map();
 
     for (const row of document.querySelectorAll(VOICE_ROW_SELECTOR)) {
-        const fiberKey = Object.keys(row).find(key => key.startsWith("__reactFiber$"));
-        if (!fiberKey) continue;
-        let node = row[fiberKey];
+        let node = discordFiber(row);
+        if (!node) continue;
         for (let depth = 0; node && depth < 8; depth++, node = node.return) {
             const id = node.memoizedProps?.user?.id;
             if (!id) continue;

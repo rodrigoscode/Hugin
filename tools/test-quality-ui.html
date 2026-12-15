@@ -1,0 +1,91 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Hugin received quality and compatibility tests</title>
+<div id="fixture" style="position:fixed;bottom:30px;left:300px;display:flex"><div><button aria-label="Parar de assistir">Parar</button></div></div>
+<iframe id="source" src="about:blank" hidden></iframe>
+<pre id="result" data-status="running">Running</pre>
+<script src="../src/renderer/discord/compatibility.js"></script>
+<script src="../src/renderer/stage/received-quality.js"></script>
+<script>
+    const fixture = document.getElementById('fixture');
+    const assert = (value, message) => { if (!value) throw Error(message); };
+    const jobs = new Map(), requests = [], passed = [];
+    let nextJob = 0, now = 10000;
+    window.setInterval = callback => { jobs.set(++nextJob, callback); return nextJob; };
+    window.clearInterval = id => jobs.delete(id);
+    Date.now = () => now;
+    const sourceWindow = document.getElementById('source').contentWindow;
+    sourceWindow.postMessage = (data, origin) => requests.push({ data, origin });
+    const frame = { src: 'https://vdo.ninja/?view=a', dataset: { huginStream: 'a' }, contentWindow: sourceWindow };
+    const video = { _type: 'video', Resolution: '1920 x 1080', FPS: 60, Bitrate_in_kbps: 6000, packetLoss_in_percentage: 0.2 };
+    const reply = (data, origin = 'https://vdo.ninja', source = sourceWindow) => window.dispatchEvent(new MessageEvent('message', { data, origin, source }));
+    const tick = () => { now += 2000; for (const callback of [...jobs.values()]) callback(); };
+    const finish = mountReceivedQuality(fixture, [frame]);
+    const host = fixture.querySelector('[data-hugin-received-quality]');
+    const root = host.shadowRoot, button = root.querySelector('button'), panel = root.querySelector('section');
+    try {
+        assert(panel.hidden && requests.length === 0 && jobs.size === 0, 'Collapsed panel sampled stats');
+        assert(host.previousElementSibling.contains(fixture.querySelector('[aria-label="Parar de assistir"]')), 'Arrow is not beside stop watching');
+        button.click();
+        assert(!panel.hidden && button.getAttribute('aria-expanded') === 'true', 'Disclosure did not expand');
+        assert(root.activeElement === panel, 'Panel did not retain focus for idle controls');
+        assert(requests.length === 1 && jobs.size === 1 && requests[0].origin === 'https://vdo.ninja', 'Missing targeted stats request');
+        assert(requests[0].data.streamID === 'a', 'Request did not select the active stream');
+        const response = { cib: requests[0].data.cib, stats: { track: video } };
+        reply(response, 'https://other.example'); reply(response, 'https://vdo.ninja', window);
+        reply({ ...response, cib: 'wrong' });
+        assert(!panel.textContent.includes('1920 × 1080'), 'Accepted an unrelated response');
+        reply(response);
+        assert(panel.textContent.includes('1920 × 1080') && panel.textContent.includes('6000 kbps') && panel.textContent.includes('0.20%'), 'Received video metrics were not shown');
+        passed.push('Collapsed by default; authenticated per-player responses display received metrics');
+
+        tick(); tick(); tick();
+        assert(!panel.textContent.includes('1920 × 1080'), 'Stale metrics remained visible');
+        const lastRequest = requests.at(-1).data;
+        reply({ cib: lastRequest.cib, stats: { track: { ...video, FPS: 0 } } });
+        assert(panel.textContent.includes('1920 × 1080'), 'Fresh stats did not recover');
+        let escapedStage = false;
+        const stageEscape = () => { escapedStage = true; };
+        document.addEventListener('keydown', stageEscape, true);
+        panel.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true }));
+        document.removeEventListener('keydown', stageEscape, true);
+        assert(panel.hidden && !escapedStage && root.activeElement === button, 'Escape closed the stage or lost focus');
+        assert(jobs.size === 0, 'Collapse leaked polling');
+        reply(response);
+        button.click();
+        assert(!panel.textContent.includes('1920 × 1080'), 'Reopening reused stale stats');
+        document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+        assert(panel.hidden && jobs.size === 0, 'Outside pointer did not close the panel');
+        button.click(); finish(); finish();
+        assert(jobs.size === 0 && !host.isConnected, 'Teardown leaked panel or timer');
+        passed.push('Expiry, recovery, Escape, outside click and repeated teardown release polling');
+
+        const secondRequests = [];
+        const secondWindow = window;
+        const originalPost = window.postMessage;
+        window.postMessage = data => secondRequests.push(data);
+        const second = { src: 'https://vdo.ninja/?view=b', dataset: { huginStream: 'b' }, contentWindow: secondWindow };
+        const finishGrid = mountReceivedQuality(fixture, [frame, second]);
+        const gridRoot = fixture.querySelector('[data-hugin-received-quality]').shadowRoot;
+        gridRoot.querySelector('button').click();
+        reply({ cib: requests.at(-1).data.cib, stats: { track: video } });
+        reply({ cib: secondRequests.at(-1).cib, stats: { track: { ...video, Resolution: '1280 x 720', FPS: 30 } } }, 'https://vdo.ninja', secondWindow);
+        const gridText = gridRoot.querySelector('#metrics').textContent;
+        assert(gridText.includes('Transmissão 1') && gridText.includes('1920 × 1080') && gridText.includes('Transmissão 2') && gridText.includes('1280 × 720'), 'Grid combined separate players');
+        finishGrid(); window.postMessage = originalPost;
+        passed.push('Two-stream layout displays each received connection separately');
+
+        setDiscordCompatibility('test', false, 'Participantes indisponíveis.');
+        renderDiscordCompatibility();
+        assert(!document.querySelector('[data-hugin-compatibility]'), 'Warning appeared during grace period');
+        now += 15000; renderDiscordCompatibility();
+        const warning = document.querySelector('[data-hugin-compatibility]');
+        assert(warning && warning.getAttribute('aria-label').includes('Participantes indisponíveis.'), 'Missing accessible compatibility warning');
+        warning.click();
+        assert(document.getElementById('hugin-compatibility-details').matches(':popover-open'), 'Warning did not expose its explanation on click');
+        setDiscordCompatibility('test', true, ''); renderDiscordCompatibility();
+        assert(!warning.isConnected && !document.getElementById('hugin-compatibility-details'), 'Compatibility warning did not recover');
+        passed.push('Compatibility warning waits for grace and disappears after recovery');
+        result.dataset.status = 'pass'; result.textContent = passed.join('\n') + '\nPASS: ' + passed.length + ' scenarios';
+    } catch (error) { finish(); result.dataset.status = 'fail'; result.textContent = error.stack; }
+</script>

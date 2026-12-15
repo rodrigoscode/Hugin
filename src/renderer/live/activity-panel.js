@@ -25,7 +25,7 @@ function ensureSinglePanel() {
  */
 function syncActivityPanel() {
     ensureSinglePanel();
-    const section = document.querySelector('section[class*="panels__"]');
+    const section = document.querySelector(DISCORD_SELECTORS.userPanel);
     const existing = document.querySelector(`[${ACTIVITY_MARK}]`);
 
     if (!state.broadcasting || state.simulateViewer || !section) {

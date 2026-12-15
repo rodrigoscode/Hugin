@@ -11,6 +11,8 @@
 <script src="../src/shared/diagnostics.js"></script>
 <script src="../src/renderer/core/diagnostics.js"></script>
 <script src="../src/renderer/ui/diagnostics.js"></script>
+<script src="../src/renderer/discord/compatibility.js"></script>
+<script src="../src/renderer/stage/received-quality.js"></script>
 <script src="../src/renderer/stage/watch-screen.js"></script>
 <script src="../src/renderer/stage/stream-frame.js"></script>
 <script src="../src/renderer/stage/mount.js"></script>
@@ -103,6 +105,18 @@
             assert(watchScreen.frame?.isConnected, "Video iframe did not mount");
             assert(getComputedStyle(document.getElementById("native-grid")).display === "none", "Native grid covers stage");
             assert(nativeCallContainer(page) === call, "Captured stage was mistaken for native call");
+            const qualityHost = watchScreen.node.querySelector('[data-hugin-received-quality]');
+            const stopButton = watchScreen.node.querySelector('button[aria-label="Parar de assistir"]');
+            assert(qualityHost && stopButton, "Missing subtle quality disclosure beside stop watching");
+            const qualityArrow = qualityHost.shadowRoot.querySelector('button');
+            const qualityPanel = qualityHost.shadowRoot.querySelector('section');
+            const stopRect = stopButton.getBoundingClientRect(), arrowRect = qualityArrow.getBoundingClientRect();
+            assert(Math.abs(stopRect.top + stopRect.height / 2 - arrowRect.top - arrowRect.height / 2) < 20, "Quality arrow is not on the stop control row");
+            qualityArrow.click();
+            assert(!qualityPanel.hidden, "Quality panel did not open in captured stage");
+            assert(qualityPanel.getBoundingClientRect().bottom <= arrowRect.top, "Quality panel did not open above bottom controls");
+            qualityPanel.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true }));
+            assert(qualityPanel.hidden && watchScreen, "Escape from quality panel closed the stage");
             scanShareButton();
             const manage = watchScreen.node.querySelector('[data-hugin-stage-share]');
             assert(manage, "Own stream management button is missing");

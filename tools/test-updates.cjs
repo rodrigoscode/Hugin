@@ -5,7 +5,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 const { EventEmitter } = require("node:events");
 
-function app(safetyReplies = [true, true], exitAfterReady = false) {
+function app(safetyReplies = [true, true], exitAfterReady = false, httpsMock = null) {
     const handlers = new Map(), listeners = new Map(), calls = [], children = [], external = [];
     let quit = 0;
     const sender = { mainFrame: {}, send(channel, token) {
@@ -21,7 +21,7 @@ function app(safetyReplies = [true, true], exitAfterReady = false) {
         electron: { ipcMain: { handle: (name, fn) => handlers.set(name, fn), on: (name, fn) => listeners.set(name, fn) },
             shell: { openExternal: async url => external.push(url) }, app: { quit: () => quit++ } },
         pending: null, systemAudio: null, views: new Map(), diagnosticClosingViews: new Map(),
-        readFileSync: () => '{"branch":"stable"}', join: path.join, require,
+        readFileSync: () => '{"branch":"stable"}', join: path.join, require: name => name === 'https' && httpsMock ? httpsMock : require(name), Buffer,
         setTimeout, clearTimeout, setImmediate, log() {}, stopSystemAudio() {}, stopWindowWatcher() {},
         spawn(exe, args) {
             calls.push({ exe, args: Array.from(args) });
@@ -49,6 +49,47 @@ test("update IPC rejects other windows and child frames before invoking the help
     assert.equal((await a.invoke({ sender: {}, senderFrame: {} }, { action: "download" })).ok, false);
     assert.equal((await a.invoke({ sender: a.event.sender, senderFrame: {} }, { action: "check" })).ok, false);
     assert.equal(a.calls.length, 0);
+});
+
+test('release history is read-only, cached, bounded and exposes only trusted stable release descriptions', async () => {
+    let requests = 0;
+    const rows = Array.from({ length: 8 }, (_, index) => ({ tag_name: `v1.0.${index}`, name: `Release ${index}`,
+        body: 'Changes', published_at: `2026-12-${String(index + 1).padStart(2, '0')}`,
+        html_url: `https://github.com/rodrigoscode/Hugin/releases/tag/v1.0.${index}`, assets: [{ path: 'PRIVATE_DOWNLOAD' }] }));
+    const httpsMock = { get(url, options, callback) {
+        requests++;
+        assert.equal(url, 'https://api.github.com/repos/rodrigoscode/Hugin/releases?per_page=10');
+        assert.equal(options.headers.Authorization, undefined);
+        const request = new EventEmitter(); request.setTimeout = () => {}; request.destroy = () => {};
+        setImmediate(() => {
+            const response = new EventEmitter(); response.statusCode = 200; response.setEncoding = () => {};
+            callback(response);
+            response.emit('data', JSON.stringify([...rows,
+                { ...rows[0], tag_name: 'v9.0.0', draft: true },
+                { ...rows[0], tag_name: 'v8.0.0', prerelease: true },
+                { ...rows[0], html_url: 'https://evil.example' }])); response.emit('end');
+        });
+        return request;
+    } };
+    const a = app(undefined, false, httpsMock);
+    assert.equal((await a.invoke({ sender: {} }, { action: 'releases' })).ok, false);
+    assert.equal(requests, 0);
+    const [first, second] = await Promise.all([a.action({ action: 'releases', url: 'https://evil.example' }), a.action({ action: 'releases' })]);
+    assert.equal(first.ok, true); assert.equal(second.ok, true); assert.equal(requests, 1);
+    assert.equal(first.releases.length, 5); assert.equal(first.releases[0].tag, 'v1.0.7');
+    assert.equal(JSON.stringify(first).includes('PRIVATE_DOWNLOAD'), false);
+    await a.action({ action: 'releases' }); assert.equal(requests, 1);
+    assert.equal(a.calls.length, 0);
+    assert.equal((await a.action({ action: 'download' })).ok, false);
+});
+
+test('release history network failures return a recoverable result', async () => {
+    const a = app(undefined, false, { get() {
+        const request = new EventEmitter(); request.setTimeout = () => {};
+        setImmediate(() => request.emit('error', new Error('offline'))); return request;
+    } });
+    assert.equal((await a.action({ action: 'releases' })).ok, false);
+    assert.equal((await a.action({ action: 'releases' })).reason, 'unavailable');
 });
 
 test("release checking exposes descriptions and never accepts executable paths from the renderer", async () => {

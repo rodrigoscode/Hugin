@@ -1,6 +1,47 @@
 /** The renderer requests actions; executable paths, releases and process control stay here. */
 let updateOperation = null, updateRelease = null, updatePrepared = null, updateLastManual = 0;
 let updateSafetyRequest = null;
+let releaseHistoryCache = null, releaseHistoryTask = null;
+
+function recentHuginReleases() {
+    if (releaseHistoryCache && Date.now() - releaseHistoryCache.time < 15 * 60000) return Promise.resolve(releaseHistoryCache.value);
+    if (releaseHistoryTask) return releaseHistoryTask;
+    releaseHistoryTask = new Promise((resolve, reject) => {
+        const request = require('https').get('https://api.github.com/repos/rodrigoscode/Hugin/releases?per_page=10', {
+            headers: { 'User-Agent': 'Hugin/' + HUGIN_VERSION, Accept: 'application/vnd.github+json' }
+        }, response => {
+            let body = '', size = 0;
+            response.setEncoding('utf8');
+            response.on('data', chunk => {
+                size += Buffer.byteLength(chunk);
+                if (size > 2 * 1024 * 1024) { request.destroy(); reject(new Error('release_history_too_large')); return; }
+                body += chunk;
+            });
+            response.on('error', reject);
+            response.on('end', () => {
+                if (response.statusCode !== 200) { reject(new Error('release_history_unavailable')); return; }
+                try {
+                    const rows = JSON.parse(body);
+                    if (!Array.isArray(rows)) throw new Error('invalid_release_history');
+                    const releases = rows.filter(release => !release.draft && !release.prerelease &&
+                        /^v?\d+\.\d+\.\d+$/.test(release.tag_name) &&
+                        release.html_url === 'https://github.com/rodrigoscode/Hugin/releases/tag/' + release.tag_name)
+                        .sort((a, b) => (Date.parse(b.published_at) || 0) - (Date.parse(a.published_at) || 0))
+                        .slice(0, 5).map(release => ({ tag: release.tag_name,
+                            name: String(release.name || release.tag_name).slice(0, 200),
+                            notes: String(release.body || 'Esta versão não possui notas de lançamento.').slice(0, 12000),
+                            published: String(release.published_at || '').slice(0, 40) }));
+                    const value = { ok: true, current: HUGIN_VERSION, releases };
+                    releaseHistoryCache = { time: Date.now(), value }; resolve(value);
+                } catch (error) { reject(error); }
+            });
+        });
+        request.setTimeout(15000, () => request.destroy(new Error('timeout')));
+        request.on('error', reject);
+    }).catch(() => releaseHistoryCache ? { ...releaseHistoryCache.value, stale: true } : { ok: false, reason: 'unavailable' })
+        .finally(() => { releaseHistoryTask = null; });
+    return releaseHistoryTask;
+}
 
 function updateSender(event) {
     try {
@@ -112,6 +153,7 @@ async function launchPreparedUpdate(event) {
 electron.ipcMain.handle("hugin:update", async (event, request) => {
     if (!updateSender(event)) return { ok: false, reason: "unavailable" };
     const action = request?.action;
+    if (action === 'releases') return recentHuginReleases();
     if (action === "release") {
         if (!updateRelease?.url) return { ok: false, reason: "unavailable" };
         await electron.shell.openExternal(updateRelease.url); return { ok: true };

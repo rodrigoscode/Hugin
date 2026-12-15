@@ -26,25 +26,9 @@ function askToStreamLabels() {
     const labels = new Set(ASK_TO_STREAM_FALLBACK_LABELS);
     let found = false;
 
-    for (const id in webpackRequire?.c ?? {}) {
-        let exports;
-        try {
-            exports = webpackRequire.c[id]?.exports;
-        } catch {
-            continue;
-        }
-
-        for (const bundle of [exports, exports?.default]) {
-            let message;
-            try {
-                message = bundle?.[ASK_TO_STREAM_KEY];
-            } catch {
-                continue;
-            }
-            if (!Array.isArray(message) || message.length !== 1 || typeof message[0] !== "string") continue;
-            labels.add(message[0]);
-            found = true;
-        }
+    for (const message of discordMessageLabels(ASK_TO_STREAM_KEY)) {
+        labels.add(message);
+        found = true;
     }
 
     askToStreamLabelCache = {
