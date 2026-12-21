@@ -55,3 +55,50 @@ jobs:
             dist/Hugin.exe
             dist/checksums.txt
           if-no-files-found: error
+
+  linux:
+    name: Test and build Linux amd64
+    runs-on: ubuntu-24.04
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Bundle and validate payload
+        run: |
+          go run ./tools/bundle
+          payload=(dist/payload/main.js dist/payload/renderer.js src/preload/preload.js src/preload/view-preload.js)
+          for file in "${payload[@]}"; do node --check "$file"; done
+          go run ./tools/check-refs "${payload[@]}"
+
+      - name: Run tests
+        env:
+          HUGIN_TEST_BROWSER: /usr/bin/google-chrome
+        run: |
+          go test ./...
+          node --test tools/test-capture.cjs tools/test-diagnostics.cjs tools/test-updates.cjs tools/test-quality-compatibility.cjs
+          node tools/run-stage-tests.cjs
+
+      - name: Build and package
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          go build -trimpath -ldflags="-s -w" -o dist/hugin .
+          dist/hugin --help
+          cd dist
+          tar -czf hugin-linux-amd64.tar.gz hugin
+          sha256sum hugin-linux-amd64.tar.gz > hugin-linux-amd64.sha256
+          sha256sum -c hugin-linux-amd64.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hugin-linux-amd64
+          path: |
+            dist/hugin-linux-amd64.tar.gz
+            dist/hugin-linux-amd64.sha256
+          if-no-files-found: error

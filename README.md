@@ -40,6 +40,20 @@ Transmita sua tela ao vivo para os amigos que estão no mesmo servidor do Discor
 
 Quando o Discord se atualizar, o Hugin pode sair junto. Basta abrir o `Hugin.exe` de novo.
 
+### Prévia para Linux
+
+Use o Discord Stable nativo em Linux x86_64. Antes de instalar o Hugin, abra o Discord uma vez para o launcher baixar o cliente. Baixe `hugin-linux-amd64.tar.gz` e `hugin-linux-amd64.sha256` na [página de releases](https://github.com/rodrigoscode/Hugin/releases).
+
+```sh
+sha256sum -c hugin-linux-amd64.sha256 && tar -xzf hugin-linux-amd64.tar.gz
+./hugin doctor
+./hugin install
+```
+
+Execute como o usuário do Discord. Use `./hugin uninstall` para restaurar o cliente e repita a instalação se o Discord atualizar. A captura em Wayland usa o portal de compartilhamento da sessão e PipeWire. A captura de áudio também usa `pw-dump` e `pw-record`.
+
+O instalador foi validado no Ubuntu 24.04 amd64 em ambiente isolado. A transmissão de vídeo e áudio em uma sessão Ubuntu GNOME/Wayland segue em validação.
+
 ### Atualizações do Hugin
 
 O Hugin consulta as releases estáveis de `rodrigoscode/Hugin` assim que o Discord carrega, sem a espera de 15 segundos e sem reutilizar o intervalo de seis horas da sessão anterior. Havendo uma versão nova verificável, a tela de atualização abre assim que a consulta termina, inclusive se o aviso foi adiado antes de reiniciar. Enquanto o Discord estiver aberto, as consultas periódicas continuam a cada seis horas. A consulta usa a API pública do GitHub, sem enviar a sessão do Discord, e respeita os limites de acesso do GitHub.
