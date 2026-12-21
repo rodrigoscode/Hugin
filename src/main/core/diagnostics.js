@@ -107,7 +107,8 @@ electron.ipcMain.handle("hugin:copyDiagnostics", async (event, snapshot) => {
             hugin: playback?.version ?? "unknown", discord: diagnosticEnvironmentVersion(() => electron.app.getVersion()),
             electron: diagnosticEnvironmentVersion(() => process.versions.electron),
             chrome: diagnosticEnvironmentVersion(() => process.versions.chrome),
-            windows: diagnosticEnvironmentVersion(() => require("os").release())
+            platform: diagnosticEnum(process.platform, ["win32", "linux", "darwin"], "unknown"),
+            osRelease: diagnosticEnvironmentVersion(() => require("os").release())
         };
         const environmentPartial = Object.values(environment).includes("unknown");
         const report = {

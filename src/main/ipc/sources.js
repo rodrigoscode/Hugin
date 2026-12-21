@@ -5,6 +5,8 @@
 let lastSourceCount = -1;
 
 electron.ipcMain.handle("hugin:getSources", async () => {
+    if (PORTAL_CAPTURE) return [];
+
     const sources = await electron.desktopCapturer.getSources({
         types: ["screen", "window"],
         thumbnailSize: {

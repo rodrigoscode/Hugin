@@ -18,7 +18,7 @@ electron.ipcMain.handle("hugin:detachView", (_e, request) => {
     if (!role || role === "broadcast") {
         Object.assign(diagnosticCapture, { status: "idle", source: "none", audioRequested: false, audioMode: "none" });
         pending = null;
-        honorTimerResolution(false);
+        if (process.platform === "win32") honorTimerResolution(false);
         stopWindowWatcher();
         stopSystemAudio();
         closeAnnotate();
@@ -29,6 +29,20 @@ electron.ipcMain.handle("hugin:detachView", (_e, request) => {
     }
 
     return true;
+});
+
+electron.ipcMain.on("hugin:portalCapture", (event, result) => {
+    const win = views.get("broadcast");
+    if (!pending?.portal || !pending.requested || !win || win.isDestroyed() ||
+        win.webContents.id !== event.sender.id || event.senderFrame !== win.webContents.mainFrame) return;
+    if (result === "ready") {
+        log("portal video track ready");
+        diagnosticCapture.status = "resolved";
+        recordDiagnostic("capture.resolved", { ...diagnosticCaptureContext(), source: "screen", audioMode: "none" });
+        pending.resolve();
+    } else if (result === "failed") {
+        pending.reject(new Error("O sistema não disponibilizou o vídeo da fonte selecionada."));
+    }
 });
 
 electron.ipcMain.on("hugin:broadcastSourceEnded", event => {

@@ -78,7 +78,36 @@ function markCaptureAsMotion() {
     });
 }
 
-if (ROLE === "broadcast") inMainWorld(markCaptureAsMotion).catch(() => {});
+if (ROLE === "broadcast" && process.argv.includes("--hugin-portal-capture")) {
+    window.addEventListener("message", event => {
+        if (event.source !== window) return;
+        const result = event.data?.huginPortalCapture;
+        if (result === "ended") ipcRenderer.send("hugin:broadcastSourceEnded");
+        else if (result === "ready" || result === "failed") ipcRenderer.send("hugin:portalCapture", result);
+    });
+    inMainWorld(() => {
+        const original = navigator.mediaDevices.getDisplayMedia.bind(navigator.mediaDevices);
+        let capture;
+        const open = async constraints => {
+            try {
+                const stream = await original({ ...constraints, audio: false });
+                const [track] = stream.getVideoTracks();
+                if (!track) throw new Error("Portal returned no video track");
+                track.contentHint = "motion";
+                track.addEventListener("ended", () => window.postMessage({ huginPortalCapture: "ended" }, "*"), { once: true });
+                window.postMessage({ huginPortalCapture: "ready" }, "*");
+                return stream;
+            } catch (err) {
+                window.postMessage({ huginPortalCapture: "failed" }, "*");
+                throw err;
+            }
+        };
+        Object.defineProperty(navigator.mediaDevices, "getDisplayMedia", {
+            configurable: true,
+            value: constraints => capture ??= open(constraints)
+        });
+    }).catch(() => {});
+} else if (ROLE === "broadcast") inMainWorld(markCaptureAsMotion).catch(() => {});
 
 /**
  * Gives the broadcast Hugin.exe's system audio (without Discord's own sound) instead of Chromium's
@@ -141,11 +170,13 @@ function useSystemAudio() {
         configurable: true,
         value: async constraints => {
             const stream = await original(constraints);
-            for (const other of stream.getAudioTracks()) {
+            const audioTracks = stream.getAudioTracks();
+            for (const other of audioTracks) {
+                if (other === track) continue;
                 stream.removeTrack(other);
                 other.stop();
             }
-            stream.addTrack(track);
+            if (!audioTracks.includes(track)) stream.addTrack(track);
             context.resume().catch(() => {});
             return stream;
         }

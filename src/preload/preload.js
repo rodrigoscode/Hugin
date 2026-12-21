@@ -81,6 +81,7 @@ function configFromArgs() {
 
 const api = {
     config: configFromArgs(),
+    portalCapture: process.argv.includes("--hugin-portal-capture"),
     getSources: () => ipcRenderer.invoke("hugin:getSources"),
     getConfig: () => ipcRenderer.invoke("hugin:getConfig"),
     getFont: name => ipcRenderer.invoke("hugin:getFont", name),
@@ -101,6 +102,7 @@ const api = {
     setBroadcastQuality: request => ipcRenderer.invoke("hugin:setBroadcastQuality", request),
     setStreamGain: request => ipcRenderer.invoke("hugin:setStreamGain", request),
     setBroadcastAudio: request => ipcRenderer.invoke("hugin:setBroadcastAudio", request),
+    portalAudio: action => ipcRenderer.invoke("hugin:portalAudio", action),
     snapshotView: request => ipcRenderer.invoke("hugin:snapshotView", request),
     overlay: request => ipcRenderer.invoke("hugin:overlay", request),
     detachView: request => ipcRenderer.invoke("hugin:detachView", request),

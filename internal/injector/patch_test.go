@@ -22,6 +22,7 @@ func tempDataDir(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
 	t.Setenv("APPDATA", root)
+	t.Setenv("XDG_CONFIG_HOME", root)
 	return filepath.Join(root, "Hugin")
 }
 

@@ -5,6 +5,7 @@ package paths
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 )
 
 const (
@@ -39,6 +40,11 @@ func LegacyDataDirectory() string {
 }
 
 func roaming() string {
+	if runtime.GOOS == "linux" {
+		if base, err := os.UserConfigDir(); err == nil {
+			return base
+		}
+	}
 	base := os.Getenv("APPDATA")
 	if base == "" {
 		base = filepath.Join(os.Getenv("USERPROFILE"), "AppData", "Roaming")

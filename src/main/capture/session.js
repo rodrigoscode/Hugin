@@ -24,7 +24,38 @@ function prepareSession() {
     const handler = async (request, callback) => {
         const role = roleForWebContents(request.frame);
         if (role !== "broadcast") return callback({});
-        if (!pending?.sourceId) return callback({});
+        const capture = pending;
+        if (!capture?.portal && !capture?.sourceId) return callback({});
+
+        if (capture.portal) {
+            const respond = streams => {
+                try {
+                    callback(streams);
+                } catch (err) {
+                    if (streams.video) capture.reject(err);
+                }
+            };
+            if (capture.requested || capture.settled) return respond({});
+            capture.requested = true;
+            log("opening system capture picker");
+            let source;
+            try {
+                [source] = await electron.desktopCapturer.getSources({
+                    types: ["screen", "window"],
+                    thumbnailSize: { width: 0, height: 0 },
+                    fetchWindowIcons: false
+                });
+            } catch (err) {
+                log("portal capture failed:", String(err));
+            }
+            if (pending !== capture) return respond({});
+            if (!source) {
+                capture.reject(new Error("Seleção de tela cancelada ou indisponível."));
+                return respond({});
+            }
+            respond({ video: source });
+            return;
+        }
 
         try {
             const sources = await electron.desktopCapturer.getSources({

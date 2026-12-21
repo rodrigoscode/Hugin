@@ -131,7 +131,7 @@ function watchVoiceChannel() {
         closeWatchScreen();
         dropAllStreamFrames();
 
-        if (state.broadcasting) await stopBroadcast();
+        if (state.broadcasting || portalBroadcastStarting) await stopBroadcast();
         await leaveRoom();
         if (channelId && config.autoWatch) await joinRoom(channelId);
         render();

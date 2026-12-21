@@ -73,6 +73,7 @@ const PatchedBrowserWindow = new Proxy(OriginalBrowserWindow, {
             options.webPreferences.additionalArguments = [
                 ...(options.webPreferences.additionalArguments ?? []),
                 "--hugin-original-preload=" + preload,
+                ...(PORTAL_CAPTURE ? ["--hugin-portal-capture"] : []),
                 "--hugin-data-dir=" + DATA_DIR,
                 "--hugin-debug=" + (DEBUG_MODE ? "1" : "0"),
                 "--hugin-config=" + configBlob

@@ -28,6 +28,26 @@ const GO_LIVE_BUTTON_HTML = `<button data-mana-component="button" role="button" 
 
 let sharing = false;
 
+async function openSharePicker() {
+    if (!native.portalCapture) return openShareModal();
+    if (sharing || !state.room) return;
+    sharing = true;
+    closeLivePreview();
+    try {
+        const room = state.room;
+        if (state.broadcasting) await stopBroadcast();
+        if (state.room !== room) return;
+        return await beginBroadcast({
+            source: { kind: "screen", name: "Compartilhamento de tela" },
+            captureMode: "portal"
+        });
+    } catch (err) {
+        log("system picker failed:", String(err));
+    } finally {
+        sharing = false;
+    }
+}
+
 function openShareModal() {
     if (sharing) return;
     sharing = true;
@@ -172,14 +192,18 @@ function shareResult(modal, source) {
 }
 
 function closeShareModal(modal, result) {
+    if (modal.closed) return;
+    modal.closed = true;
     document.removeEventListener("keydown", modal.onKey, true);
     document.removeEventListener("click", modal.onOutsideClick, true);
     closeShareQualityMenu(modal);
     modal.backdrop.classList.remove("active");
-    sharing = false;
+    if (!result) sharing = false;
     modal.gearAnimation?.destroy();
     setTimeout(() => modal.host.remove(), 200);
-    if (result) beginBroadcast(result).catch(err => log("beginBroadcast:", err));
+    if (result) beginBroadcast(result)
+        .catch(err => log("beginBroadcast:", err))
+        .finally(() => { sharing = false; });
 }
 
 function selectShareSource(modal, source, card) {

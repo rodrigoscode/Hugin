@@ -111,7 +111,7 @@ func RunStatus() int {
 			}
 			cliui.Info("older versions present: " + strings.Join(texts, ", "))
 		}
-		if discordinstall.IsRunning(install.Branch.Executable) {
+		if discordinstall.IsInstallRunning(install) {
 			cliui.Info("running")
 		}
 	}

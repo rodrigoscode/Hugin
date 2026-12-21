@@ -14,7 +14,7 @@ function runtime() {
     const context = vm.createContext({ config, native: { debug: false }, webpackRequire: null, CHUNK_KEY: 'chunks', chunks, log() {}, Date: { now: () => now } });
     vm.runInContext(source('src/renderer/discord/compatibility.js') + '\n' + source('src/renderer/discord/webpack.js') + '\n' +
         source('src/renderer/stage/received-quality.js') + '\n globalThis.api = { receivedQuality, acquireStores, stores, findByProps, discordMessageLabels, setDiscordCompatibility, discordCompatibilityIssues };', context);
-    return { api: context.api, req, config, advance: ms => { now += ms; } };
+    return { api: context.api, req, config, now: () => now, advance: ms => { now += ms; } };
 }
 
 const video = { _type: 'video', Resolution: '1920 x 1080', FPS: 59, Bitrate_in_kbps: 5400, packetLoss_in_percentage: 0.12 };
@@ -77,4 +77,15 @@ test('translated module labels remain available when unrelated getters fail', ()
     req.c.messages = { exports: { default: { DKHhec: ['Ask to Stream'] } } };
     api.acquireStores();
     assert.deepEqual(Array.from(api.discordMessageLabels('DKHhec')), ['Ask to Stream']);
+});
+
+test('a working call fallback clears the optional store warning and keeps actionable warnings', () => {
+    const { api, advance, now } = runtime();
+    api.setDiscordCompatibility('stores', false, 'Discord stores');
+    api.setDiscordCompatibility('share', false, 'Missing share button');
+    advance(15000);
+    assert.deepEqual(Array.from(api.discordCompatibilityIssues(now(), false)), ['Discord stores', 'Missing share button']);
+    assert.deepEqual(Array.from(api.discordCompatibilityIssues(now(), true)), ['Missing share button']);
+    api.setDiscordCompatibility('share', true, '');
+    assert.deepEqual(Array.from(api.discordCompatibilityIssues(now(), true)), []);
 });

@@ -188,7 +188,7 @@ function openStreamMenu(anchor, options = {}) {
 
     const actions = [
         ["Parar de transmitir", () => stopBroadcast().catch(err => log("stopBroadcast:", err))],
-        ["Alterar a Transmissão", () => openShareModal()],
+        ["Alterar a Transmissão", () => openSharePicker()],
         ["Assistir no celular", () => openMobileWatchModal()]
     ];
 
@@ -216,7 +216,34 @@ function openStreamMenu(anchor, options = {}) {
     addMenuIcon(byText('Qualidade da transmissão'), '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4M7 13V9m5 4V7m5 6v-3"/>');
     addMenuIcon(audio, '<path d="m11 4-6 5H2v6h3l6 5V4Zm4 4a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>');
 
-    if (audio) {
+    if (audio && native.portalCapture) {
+        const checkbox = audio.querySelector('[class*="checkboxOption__714a9"]');
+        audio.querySelector('[class*="text_a4ac84"], [class*="label_c1e9c4"]')?.replaceChildren("Compartilhar áudio de um aplicativo");
+        const reflect = status => {
+            const enabled = status === "on";
+            state.broadcastAudio = enabled;
+            audio.setAttribute("aria-checked", String(enabled));
+            if (enabled) checkbox?.setAttribute("data-selected", "true");
+            else checkbox?.removeAttribute("data-selected");
+        };
+        const initial = native.portalAudio("status").then(reflect).catch(err => log("PipeWire audio status:", err));
+        let changing = false;
+        audio.addEventListener("click", async event => {
+            event.preventDefault();
+            event.stopPropagation();
+            if (changing) return;
+            changing = true;
+            try {
+                await initial;
+                const status = await native.portalAudio(state.broadcastAudio ? "stop" : "choose");
+                reflect(status);
+            } catch (err) {
+                log("PipeWire audio:", err);
+            } finally {
+                changing = false;
+            }
+        });
+    } else if (audio) {
         const checkbox = audio.querySelector('[class*="checkboxOption__714a9"]');
         const isEnabledNow = () => (state.broadcasting ? Boolean(state.broadcastAudio) : Boolean(config.captureAudio));
         const reflect = enabled => {

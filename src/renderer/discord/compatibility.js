@@ -79,10 +79,11 @@ function setDiscordCompatibility(feature, healthy, message) {
     const failedAt = healthy ? null : previous?.failedAt ?? Date.now();
     discordCompatibility.set(feature, { healthy, message, failedAt });
 }
-function discordCompatibilityIssues(now = Date.now()) {
-    return [...discordCompatibility.values()]
-        .filter(entry => !entry.healthy && now - entry.failedAt >= 15000)
-        .map(entry => entry.message);
+function discordCompatibilityIssues(now = Date.now(), callIdentified = false) {
+    return [...discordCompatibility.entries()]
+        .filter(([feature, entry]) =>
+            !entry.healthy && now - entry.failedAt >= 15000 && !(feature === 'stores' && callIdentified))
+        .map(([, entry]) => entry.message);
 }
 
 /** Only test DOM capabilities when the native call is actually visible. */
@@ -101,7 +102,8 @@ function checkDiscordCompatibility() {
 }
 
 function renderDiscordCompatibility() {
-    const issues = discordCompatibilityIssues();
+    // Gateway and DOM fallbacks can identify the current call even when optional stores are missing.
+    const issues = discordCompatibilityIssues(Date.now(), Boolean(state.channelId && state.userId));
     let indicator = document.querySelector('[data-hugin-compatibility]');
     let details = document.getElementById('hugin-compatibility-details');
     if (!issues.length) { indicator?.remove(); details?.remove(); return; }

@@ -63,7 +63,7 @@ function replaceShareButton(original) {
         event.stopPropagation();
 
         if (state.broadcasting) openStreamMenu(replacement);
-        else openShareModal();
+        else openSharePicker();
     });
 
     parent.insertBefore(replacement, original);
@@ -122,7 +122,7 @@ function hijackShare(element) {
             type,
             event => {
                 if (!config.hijackShareButton) return;
-                if (config.useNativePicker && type !== "click") return;
+                if (config.useNativePicker && !native.portalCapture && type !== "click") return;
                 event.preventDefault();
                 event.stopImmediatePropagation();
                 if (type !== "click") return;
@@ -141,12 +141,12 @@ function hijackShare(element) {
                     return;
                 }
 
-                if (config.useNativePicker) {
+                if (config.useNativePicker && !native.portalCapture) {
                     if (openNativePicker(element)) return;
                     log("native picker unavailable; falling back to ours");
                 }
 
-                openShareModal();
+                openSharePicker();
             },
             true
         );
@@ -279,7 +279,7 @@ function syncCallShareButton() {
                 event.preventDefault();
                 event.stopPropagation();
                 if (state.broadcasting) openStreamMenu(button);
-                else openShareModal();
+                else openSharePicker();
             });
             let shortcut = button;
             let branch = anchor;

@@ -40,7 +40,15 @@ function startSystemAudio(target) {
         return false;
     }
 
-    const child = spawn(HELPER_EXE, ["capture-audio", String(process.pid)], {
+    startPCM(target, HELPER_EXE, ["capture-audio", String(process.pid)]);
+    return true;
+}
+
+/** Forwards stereo 48 kHz, signed 16-bit PCM to the broadcast preload. */
+function startPCM(target, executable, args) {
+    stopSystemAudio();
+    const context = diagnosticCaptureContext();
+    const child = spawn(executable, args, {
         windowsHide: true,
         stdio: ["pipe", "pipe", "pipe"]
     });
@@ -76,5 +84,5 @@ function startSystemAudio(target) {
         if (systemAudio === child) stopSystemAudio();
     });
 
-    return true;
+    return child;
 }

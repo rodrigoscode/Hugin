@@ -113,7 +113,7 @@ function debugHandle() {
         stopBroadcast,
         joinRoom,
         leaveRoom,
-        openShareModal,
+        openShareModal: openSharePicker,
         openWatchScreen,
         closeWatchScreen,
         syncLiveBadges,

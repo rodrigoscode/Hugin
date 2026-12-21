@@ -1,3 +1,5 @@
+//go:build windows
+
 // Command Hugin finds an installed Discord client and injects the Hugin
 // patch: peer-to-peer screen sharing (VDO.Ninja) driven from inside the
 // Discord client, without touching Discord's own screen share.

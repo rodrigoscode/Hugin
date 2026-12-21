@@ -3,12 +3,15 @@
  */
 
 const { appendFileSync, writeFileSync, readFileSync, existsSync, mkdirSync, statSync } = require("fs");
-const { join } = require("path");
+const { isAbsolute, join } = require("path");
 const Module = require("module");
 const { execFile, spawn } = require("child_process");
 const electron = require("electron");
 const ORIGINAL_ASAR = join(__dirname, "..", "_app.asar");
-const DATA_DIR = join(process.env.APPDATA || process.env.HOME, "Hugin");
+const DATA_ROOT = process.platform === "linux"
+    ? (isAbsolute(process.env.XDG_CONFIG_HOME || "") ? process.env.XDG_CONFIG_HOME : join(require("os").homedir(), ".config"))
+    : (process.env.APPDATA || process.env.HOME);
+const DATA_DIR = join(DATA_ROOT, "Hugin");
 const LOG_FILE = join(DATA_DIR, "log.txt");
 const DEBUG_MARKER = join(DATA_DIR, "debug");
 const CONFIG_FILE = join(DATA_DIR, "config.json");

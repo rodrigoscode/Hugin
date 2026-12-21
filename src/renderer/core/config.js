@@ -61,6 +61,9 @@ const log = (...args) => {
 addEventListener(
     "error",
     event => {
+        // Chromium reports these when it defers ResizeObserver notifications to the next frame.
+        if (event.message === "ResizeObserver loop completed with undelivered notifications." ||
+            event.message === "ResizeObserver loop limit exceeded") return;
         recordDiagnostic("runtime.error", { reason: "unhandled_error", errorType: event.error?.name, line: event.lineno, column: event.colno });
         native.log(
             "[main world error]",

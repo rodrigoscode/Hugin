@@ -3,6 +3,7 @@ core/log.js
 ../shared/diagnostics.js
 core/diagnostics.js
 capture/system-audio.js
+capture/pipewire-audio.js
 ipc/sources.js
 ipc/assets.js
 ipc/probes.js

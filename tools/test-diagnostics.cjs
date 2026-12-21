@@ -117,8 +117,8 @@ function mainDiagnostics({ probe = () => Promise.resolve(null), clipboardFails =
             clipboard: { writeText: text => { if (clipboardFails) throw new Error("clipboard unavailable"); copied.push(text); } },
             app: { getVersion: () => "1.0.9999" }
         },
-        process: { versions: { electron: "40.1.0", chrome: "140.0.1.0" } },
-        require: name => { assert.equal(name, "os"); return { release: () => "10.0.22631" }; },
+        process: { platform: "linux", versions: { electron: "40.1.0", chrome: "140.0.1.0" } },
+        require: name => { assert.equal(name, "os"); return { release: () => "7.3.8-4-omarchy" }; },
         setTimeout: (fn, ms) => setTimeout(fn, Math.min(ms, 20)), clearTimeout
     });
     vm.runInContext(shared + "\n" + source("src/main/core/diagnostics.js"), context);
@@ -158,6 +158,9 @@ test("report export includes native and renderer state without exporting secrets
     assert.match(text, /player.created/);
     assert.match(text, /"audioTracks": 0/);
     assert.match(text, /"discord": "1.0.9999"/);
+    assert.match(text, /"platform": "linux"/);
+    assert.match(text, /"osRelease": "7.3.8-4-omarchy"/);
+    assert.doesNotMatch(text, /"windows":/);
     assert.equal(text.includes(secret), false);
 });
 
@@ -293,4 +296,21 @@ test("closing role windows remain tracked until the destruction fallback finishe
     await new Promise(resolve => setTimeout(resolve, 25));
     assert.equal(destroyed, true);
     assert.equal(closing.size, 0);
+});
+
+test("Chromium ResizeObserver notices do not mask real runtime errors", () => {
+    const handlers = new Map(), events = [];
+    const context = vm.createContext({
+        native: { config: {}, log() {} },
+        addEventListener: (name, handler) => handlers.set(name, handler),
+        recordDiagnostic: (name, fields) => events.push({ name, fields })
+    });
+    vm.runInContext(source("src/renderer/core/config.js"), context);
+    const report = handlers.get("error");
+    report({ message: "ResizeObserver loop completed with undelivered notifications." });
+    report({ message: "ResizeObserver loop limit exceeded" });
+    report({ message: "Actual error", error: { name: "TypeError" }, lineno: 12, colno: 3 });
+    assert.equal(events.length, 1);
+    assert.equal(events[0].name, "runtime.error");
+    assert.equal(events[0].fields.errorType, "TypeError");
 });

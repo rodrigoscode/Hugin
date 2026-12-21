@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 
 	"hugin/internal/cliui"
 	"hugin/internal/config"
@@ -96,6 +97,9 @@ func checkInstall(report *doctorReport, install discordinstall.Install) bool {
 	entry := describe(install)
 	cliui.Plain(entry.Line)
 	cliui.Info(entry.Status.Resources)
+	if install.Running {
+		cliui.Info("active Discord version (running executable matched)")
+	}
 
 	switch entry.Status.State {
 	case injector.StateClean:
@@ -122,7 +126,7 @@ func checkInstall(report *doctorReport, install discordinstall.Install) bool {
 	if len(install.OlderVersions) > 0 {
 		report.warn(fmt.Sprintf("%s has %d older version folder(s)", install.Branch.Label, len(install.OlderVersions)))
 	}
-	if discordinstall.IsRunning(install.Branch.Executable) {
+	if discordinstall.IsInstallRunning(install) {
 		report.warn(install.Branch.Label + " is currently running; reinstall changes need a restart")
 	}
 
@@ -130,15 +134,21 @@ func checkInstall(report *doctorReport, install discordinstall.Install) bool {
 }
 
 func RunDoctor() int {
+	return DoctorInstalls(discordinstall.FindInstalls())
+}
+
+func DoctorInstalls(installs []discordinstall.Install) int {
 	report := &doctorReport{}
 	cliui.Title("Doctor")
 	cliui.Plain("Hugin version: " + version.Version)
 
-	installs := discordinstall.FindInstalls()
 	cliui.Title("Discord")
 	if len(installs) == 0 {
 		report.fail("no Discord installation found")
 	} else {
+		if len(installs) > 1 && runtime.GOOS == "linux" {
+			report.warn("multiple Discord versions found; the active version is only confirmed when its executable is running")
+		}
 		needsRenderer := false
 		for _, install := range installs {
 			if checkInstall(report, install) {

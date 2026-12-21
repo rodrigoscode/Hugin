@@ -3,6 +3,7 @@
  */
 
 let beaconActive = false;
+let portalBroadcastStarting = false;
 
 /**
  * Publishes the viewer beacon (our identity over a synthetic video) while someone is live, or
@@ -118,7 +119,10 @@ async function leaveRoom() {
  */
 async function beginBroadcast(choice) {
     const source = choice?.source;
-    if (!state.room || !source) return;
+    if (!state.room || !source) return false;
+    const room = state.room;
+    const channel = state.channelId;
+    const portal = choice.captureMode === "portal";
     const wasBroadcasting = state.broadcasting;
     state.resolution = choice.height ?? state.resolution;
     state.fps = choice.fps ?? state.fps;
@@ -139,18 +143,20 @@ async function beginBroadcast(choice) {
         fps: state.fps
     };
 
-    const withAudio = Boolean(config.captureAudio && !choice.muteAudio);
+    const withAudio = !portal && Boolean(config.captureAudio && !choice.muteAudio);
+    if (state.channelId !== channel || state.room !== room) return false;
     const operation = diagnosticOperation();
     recordDiagnostic("broadcast.requested", {
         operation, source: source.kind, height: state.resolution, fps: state.fps, audioRequested: withAudio
     });
 
+    if (portal) portalBroadcastStarting = true;
     try {
         await native.attachView({
             role: "broadcast",
             diagnosticContext: { run: diagnosticRun, operation },
             url: pushUrl(
-                state.room,
+                room,
                 streamId,
                 packIdentity(source.name, {
                     ...quality,
@@ -161,13 +167,21 @@ async function beginBroadcast(choice) {
                 source.deviceLabel
             ),
             visible: false,
-            sourceId: state.mode === "camera" ? null : source.id,
+            sourceId: portal || state.mode === "camera" ? null : source.id,
+            captureMode: choice.captureMode,
             audio: withAudio
         });
     } catch (err) {
         recordDiagnostic("broadcast.failed", { operation, reason: "capture_failed", errorType: err?.name });
         log("attachView(broadcast) failed:", err);
-        return;
+        return false;
+    } finally {
+        if (portal) portalBroadcastStarting = false;
+    }
+
+    if (state.channelId !== channel || state.room !== room) {
+        await native.detachView({ role: "broadcast" });
+        return false;
     }
 
     state.broadcasting = true;
@@ -194,6 +208,7 @@ async function beginBroadcast(choice) {
         targetBitrate(state.resolution, state.fps, state.mode),
         "kbps"
     );
+    return true;
 }
 
 async function stopBroadcast() {

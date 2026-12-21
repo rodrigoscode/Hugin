@@ -3,28 +3,35 @@
  */
 
 electron.ipcMain.handle("hugin:attachView", async (_e, request) => {
-    const { role, url, bounds, visible, sourceId, audio } = request ?? {};
+    const { role, url, bounds, visible, sourceId, audio, captureMode } = request ?? {};
     if (!role || !url) throw new Error("role and url are required");
     if (!mainWindow || mainWindow.isDestroyed()) throw new Error("main window unavailable");
 
+    const portal = captureMode === "portal";
+    if (portal && (role !== "broadcast" || !PORTAL_CAPTURE)) throw new Error("System capture is unavailable");
+    if (portal && pending?.portal && !pending.settled) throw new Error("System capture is already pending");
+    const captureReady = portal ? Promise.withResolvers() : null;
+    if (portal) log("portal broadcast requested");
     if (role === "broadcast") {
         Object.assign(diagnosticCapture, {
             run: diagnosticAlias(request.diagnosticContext?.run, "run"),
             operation: diagnosticAlias(request.diagnosticContext?.operation, "operation"),
-            status: "requested", source: sourceId ? (String(sourceId).startsWith("screen:") ? "screen" : "window") : "camera",
-            audioRequested: Boolean(audio), audioMode: "none"
+            status: "requested", source: portal ? "screen" : sourceId ? (String(sourceId).startsWith("screen:") ? "screen" : "window") : "camera",
+            audioRequested: !portal && Boolean(audio), audioMode: "none"
         });
-        pending = sourceId
+        pending = portal || sourceId
             ? {
                   sourceId,
-                  audio: Boolean(audio),
-                  systemAudio: Boolean(audio) && String(sourceId).startsWith("screen:") && processLoopbackSupported()
+                  audio: !portal && Boolean(audio),
+                  portal,
+                  ...(captureReady ?? {}),
+                  systemAudio: !portal && Boolean(audio) && String(sourceId).startsWith("screen:") && processLoopbackSupported()
               }
             : null;
-        honorTimerResolution(Boolean(sourceId));
+        if (process.platform === "win32") honorTimerResolution(Boolean(sourceId));
         stopWindowWatcher();
         stopSystemAudio();
-        if (!pencilShortcutRegistered) {
+        if (!portal && !pencilShortcutRegistered) {
             pencilShortcutRegistered = electron.globalShortcut.register(PENCIL_SHORTCUT, () => {
                 toggleAnnotate().catch(err => log("pencil:", String(err)));
             });
@@ -60,11 +67,13 @@ electron.ipcMain.handle("hugin:attachView", async (_e, request) => {
             preload: join(__dirname, "viewPreload.js"),
             additionalArguments: [
                 `--hugin-role=${role}`,
-                ...(role === "broadcast" && pending?.systemAudio ? ["--hugin-system-audio"] : [])
+                ...(portal ? ["--hugin-portal-capture"] : []),
+                ...(role === "broadcast" && (portal || pending?.systemAudio) ? ["--hugin-system-audio"] : [])
             ]
         }
     });
 
+    const capture = portal ? pending : null;
     views.set(role, win);
     recordDiagnostic("view.created", { role });
     win.setMenuBarVisibility(false);
@@ -72,24 +81,38 @@ electron.ipcMain.handle("hugin:attachView", async (_e, request) => {
     win.webContents.setAudioMuted(true);
 
     win.on("closed", () => {
+        captureReady?.reject(new Error("Captura encerrada."));
+        if (portal && pending === capture) pending = null;
         recordDiagnostic("view.closed", { role, reason: "closed" });
         if (views.get(role) === win) views.delete(role);
     });
     win.webContents.on("did-fail-load", (_event, code) => recordDiagnostic("view.failed", { role, reason: "load_failed", code }));
-    win.webContents.on("render-process-gone", (_event, details) =>
-        recordDiagnostic("view.failed", { role, reason: "process_gone", processReason: details?.reason }));
+    win.webContents.on("render-process-gone", (_event, details) => {
+        captureReady?.reject(new Error("O processo de captura foi encerrado."));
+        recordDiagnostic("view.failed", { role, reason: "process_gone", processReason: details?.reason });
+    });
 
     if (visible !== false && bounds) applyViewBounds(role, bounds, true);
 
+    const captureTimeout = portal
+        ? setTimeout(() => captureReady.reject(new Error("Tempo esgotado ao iniciar a captura.")), 120000)
+        : null;
     try {
-        await win.loadURL(url, {
-            userAgent: CHROME_UA
-        });
+        const loaded = win.loadURL(url, { userAgent: CHROME_UA });
+        if (portal) await Promise.all([loaded, captureReady.promise]);
+        else await loaded;
         recordDiagnostic("view.loaded", { role });
     } catch (err) {
-        if (role === "broadcast") diagnosticCapture.status = "failed";
-        recordDiagnostic("view.failed", { role, reason: "load_failed" });
+        if (role === "broadcast" && (!portal || pending === capture)) diagnosticCapture.status = "failed";
+        recordDiagnostic("view.failed", { role, reason: portal ? "capture_failed" : "load_failed" });
+        if (portal && views.get(role) === win) {
+            if (pending === capture) pending = null;
+            destroyView(role);
+        }
         throw err;
+    } finally {
+        if (captureTimeout) clearTimeout(captureTimeout);
+        if (capture) capture.settled = true;
     }
 
     log(`window "${role}" loaded`, visible === false ? "(hidden)" : "(in panel)");
