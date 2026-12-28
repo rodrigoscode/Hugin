@@ -102,7 +102,6 @@ const api = {
     setBroadcastQuality: request => ipcRenderer.invoke("hugin:setBroadcastQuality", request),
     setStreamGain: request => ipcRenderer.invoke("hugin:setStreamGain", request),
     setBroadcastAudio: request => ipcRenderer.invoke("hugin:setBroadcastAudio", request),
-    portalAudio: action => ipcRenderer.invoke("hugin:portalAudio", action),
     snapshotView: request => ipcRenderer.invoke("hugin:snapshotView", request),
     overlay: request => ipcRenderer.invoke("hugin:overlay", request),
     detachView: request => ipcRenderer.invoke("hugin:detachView", request),

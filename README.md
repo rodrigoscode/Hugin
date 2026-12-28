@@ -50,7 +50,7 @@ sha256sum -c hugin-linux-amd64.sha256 && tar -xzf hugin-linux-amd64.tar.gz
 ./hugin install
 ```
 
-Execute como o usuário do Discord. Use `./hugin uninstall` para restaurar o cliente e repita a instalação se o Discord atualizar. A captura em Wayland usa o portal de compartilhamento da sessão e PipeWire. A captura de áudio também usa `pw-dump` e `pw-record`.
+Execute como o usuário do Discord. Use `./hugin uninstall` para restaurar o cliente e repita a instalação se o Discord atualizar. A captura em Wayland usa o portal de compartilhamento da sessão e PipeWire. O áudio da transmissão segue a opção "Compartilhar áudio" e inclui todo o som do sistema, exceto o do Discord. Ele usa `pw-dump`, `pw-record` e `pw-link`.
 
 O instalador foi validado no Ubuntu 24.04 amd64 em ambiente isolado. A transmissão de vídeo e áudio em uma sessão Ubuntu GNOME/Wayland segue em validação.
 

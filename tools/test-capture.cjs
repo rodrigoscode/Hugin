@@ -242,37 +242,35 @@ test("portal preload requests video once and reports when the track ends", async
     assert.deepEqual(sent, [["hugin:portalCapture", "ready"], ["hugin:broadcastSourceEnded"]]);
 });
 
-test("PipeWire offers playback sources and excludes Discord, voice inputs and invalid targets", () => {
-    const handlers = new Map();
-    const context = vm.createContext({
-        electron: { ipcMain: { handle: (name, handler) => handlers.set(name, handler) } }
-    });
+test("PipeWire links every playback stream except Discord into the broadcast recorder", () => {
+    const context = vm.createContext({ process: { pid: 7 } });
     vm.runInContext(source("src/main/capture/pipewire-audio.js"), context);
-    const node = (serial, binary, name, mediaClass = "Stream/Output/Audio") => ({
-        type: "PipeWire:Interface:Node",
-        info: { props: {
-            "object.serial": serial,
-            "application.process.id": "42",
-            "application.process.binary": binary,
-            "application.name": name,
-            "media.class": mediaClass
-        } }
+    const name = context.pipeWireRecorderName();
+    assert.equal(name, "hugin-broadcast-7");
+    const node = (id, props) => ({ id, type: "PipeWire:Interface:Node", info: { props } });
+    const port = (id, node, direction, channel) => ({
+        id, type: "PipeWire:Interface:Port", info: { direction, props: { "node.id": node, "audio.channel": channel } }
     });
-    const sources = context.pipeWirePlaybackStreams([
-        node(10, "chrome", "Google Chrome"),
-        node(11, "Discord", "WEBRTC VoiceEngine"),
-        node(12, "Vesktop", "Vesktop"),
-        node(13, "recorder", "Recorder", "Stream/Input/Audio"),
-        node(14, "player", "Discord"),
-        node("invalid", "player", "Player"),
-        node(15, "", "Unknown")
-    ]);
-    assert.deepEqual(Array.from(sources, entry => entry.serial), [10]);
-    const args = context.pipeWireRecordArgs(10);
-    assert.deepEqual(Array.from(args.slice(0, 2)), ["--target", "10"]);
-    assert.deepEqual(JSON.parse(args[3]), {
-        "node.dont-fallback": true,
-        "node.dont-reconnect": true,
-        "node.dont-move": true
+    const playback = (id, binary, appName) => node(id, {
+        "media.class": "Stream/Output/Audio", "application.process.binary": binary, "application.name": appName, "node.name": appName
     });
+    const objects = [
+        node(1, { "media.class": "Stream/Input/Audio", "node.name": name }),
+        port(2, 1, "input", "FL"), port(3, 1, "input", "FR"), port(4, 1, "output", "FL"),
+        playback(10, "chrome", "Google Chrome"), port(11, 10, "output", "FL"), port(12, 10, "output", "FR"),
+        playback(20, "Discord", "WEBRTC VoiceEngine"), port(21, 20, "output", "FL"),
+        playback(30, "player", "Vesktop"), port(31, 30, "output", "FL"),
+        playback(40, "mpv", "mpv"), port(41, 40, "output", "MONO"), port(42, 40, "output", "LFE"),
+        node(50, { "media.class": "Audio/Sink", "node.name": "speakers" }), port(51, 50, "output", "FL"),
+        node(60, { "media.class": "Stream/Input/Audio", "node.name": "recorder" }), port(61, 60, "input", "FL"),
+        { id: 99, type: "PipeWire:Interface:Link", info: { "output-port-id": 11, "input-port-id": 2 } }
+    ];
+    assert.deepEqual(JSON.parse(JSON.stringify(context.pipeWireSystemAudioLinks(objects, name))), [[12, 3], [41, 2], [41, 3]]);
+    assert.deepEqual(Array.from(context.pipeWireSystemAudioLinks(objects, "other")), []);
+
+    const args = Array.from(context.pipeWireRecordArgs(name));
+    assert.deepEqual(args.slice(0, 2), ["--target", "0"]);
+    const props = JSON.parse(args[3]);
+    assert.equal(props["node.name"], name);
+    assert.equal(props["node.autoconnect"], false);
 });

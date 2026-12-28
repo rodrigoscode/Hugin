@@ -1,29 +1,79 @@
 /**
- * Wayland provides video through the portal. Audio is an explicitly selected
- * PipeWire playback stream, separate from the Discord call and microphone.
+ * System audio for Wayland broadcasts. The portal carries only video, so Hugin records through a
+ * PipeWire stream that WirePlumber leaves unlinked and links every playback stream into it except
+ * Discord's own, the same mix the Windows process loopback produces without Discord.
  */
 
-function pipeWirePlaybackStreams(nodes) {
-    return nodes.flatMap(node => {
-        const props = node?.info?.props;
-        if (node?.type !== "PipeWire:Interface:Node" || props?.["media.class"] !== "Stream/Output/Audio") return [];
-        const serial = props["object.serial"];
-        const pid = props["application.process.id"];
-        const binary = props["application.process.binary"];
-        const name = props["application.name"];
-        if (!Number.isSafeInteger(serial) || serial <= 0 || !/^\d+$/.test(pid) ||
-            typeof binary !== "string" || !binary || /discord|vesktop|webcord/i.test(binary) ||
-            typeof name !== "string" || !name || /discord|vesktop|webcord|voiceengine/i.test(name)) return [];
-        return [{ serial, name: name.slice(0, 80) }];
-    });
+const PIPEWIRE_LINK_INTERVAL = 1500;
+const PIPEWIRE_EXCLUDED_CLIENT = /discord|vesktop|webcord|voiceengine/i;
+
+function pipeWireRecorderName() {
+    return `hugin-broadcast-${process.pid}`;
 }
 
-function listPipeWirePlayback() {
+function pipeWireRecordArgs(name) {
+    return [
+        "--target", "0",
+        "--properties", JSON.stringify({
+            "node.name": name,
+            "node.description": "Hugin",
+            "media.name": "Transmissão do Hugin",
+            "node.autoconnect": false,
+            "node.dont-reconnect": true
+        }),
+        "--latency", "1024",
+        "--rate", "48000", "--channels", "2", "--channel-map", "FL,FR", "--format", "s16", "--raw", "-"
+    ];
+}
+
+function pipeWireChannelTargets(channel) {
+    if (channel === "MONO" || channel === "FC") return ["FL", "FR"];
+    if (/^(FL|SL|RL|FLC|RLC|TFL)$/.test(channel)) return ["FL"];
+    if (/^(FR|SR|RR|FRC|RRC|TFR)$/.test(channel)) return ["FR"];
+    return [];
+}
+
+function pipeWireCapturedPlayback(props) {
+    if (props?.["media.class"] !== "Stream/Output/Audio") return false;
+    return ![props["application.process.binary"], props["application.name"], props["node.name"]]
+        .some(value => typeof value === "string" && PIPEWIRE_EXCLUDED_CLIENT.test(value));
+}
+
+/** The [output port, input port] pairs still missing to route playback into the recorder. */
+function pipeWireSystemAudioLinks(objects, recorderName) {
+    const recorder = objects.find(object => object?.type === "PipeWire:Interface:Node" &&
+        object.info?.props?.["node.name"] === recorderName &&
+        object.info.props["media.class"] === "Stream/Input/Audio");
+    if (!recorder) return [];
+
+    const sources = new Set(objects
+        .filter(object => object?.type === "PipeWire:Interface:Node" && pipeWireCapturedPlayback(object.info?.props))
+        .map(object => object.id));
+    const ports = objects.filter(object => object?.type === "PipeWire:Interface:Port");
+    const inputs = new Map(ports
+        .filter(port => port.info?.props?.["node.id"] === recorder.id && port.info.direction === "input")
+        .map(port => [port.info.props["audio.channel"], port.id]));
+    const existing = new Set(objects
+        .filter(object => object?.type === "PipeWire:Interface:Link")
+        .map(link => `${link.info?.["output-port-id"]}:${link.info?.["input-port-id"]}`));
+
+    const links = [];
+    for (const port of ports) {
+        if (port.info?.direction !== "output" || !sources.has(port.info.props?.["node.id"])) continue;
+        for (const channel of pipeWireChannelTargets(port.info.props["audio.channel"])) {
+            const input = inputs.get(channel);
+            if (input !== undefined && !existing.has(`${port.id}:${input}`)) links.push([port.id, input]);
+        }
+    }
+    return links;
+}
+
+function listPipeWireObjects() {
     return new Promise((resolve, reject) => {
-        execFile("pw-dump", { timeout: 4000, maxBuffer: 8 * 1024 * 1024 }, (error, stdout) => {
+        execFile("pw-dump", { timeout: 4000, maxBuffer: 16 * 1024 * 1024 }, (error, stdout) => {
             if (error) return reject(error);
             try {
-                resolve(pipeWirePlaybackStreams(JSON.parse(stdout)));
+                resolve(JSON.parse(stdout));
             } catch (err) {
                 reject(err);
             }
@@ -31,102 +81,39 @@ function listPipeWirePlayback() {
     });
 }
 
-function pipeWireRecordArgs(serial) {
-    return [
-        "--target", String(serial),
-        "--properties", JSON.stringify({ "node.dont-fallback": true, "node.dont-reconnect": true, "node.dont-move": true }),
-        "--rate", "48000", "--channels", "2", "--format", "s16", "--raw", "-"
-    ];
-}
+/**
+ * Records the system mix without Discord into the broadcast window, linking streams that start
+ * playing later as they appear.
+ */
+function startPipeWireSystemAudio(target) {
+    if (!target || target.isDestroyed()) return false;
+    const name = pipeWireRecorderName();
+    const child = startPCM(target, "pw-record", pipeWireRecordArgs(name));
+    let linking = false;
 
-function waitForPCM(child) {
-    return new Promise(resolve => {
-        const complete = ready => {
-            clearTimeout(timer);
-            child.stdout.off("data", onData);
-            child.off("error", onStop);
-            child.off("exit", onStop);
-            resolve(ready);
-        };
-        const onData = () => complete(true);
-        const onStop = () => complete(false);
-        const timer = setTimeout(onStop, 3000);
-        child.stdout.once("data", onData);
-        child.once("error", onStop);
-        child.once("exit", onStop);
-    });
-}
-
-let pipeWireAudioPickerOpen = false;
-
-electron.ipcMain.handle("hugin:portalAudio", async (event, action) => {
-    const win = views.get("broadcast");
-    const capture = pending;
-    if (!PORTAL_CAPTURE || !capture?.portal || !capture.settled || !win || win.isDestroyed() ||
-        !mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents ||
-        event.senderFrame !== event.sender.mainFrame) return "unavailable";
-
-    const sameBroadcast = () => pending === capture && views.get("broadcast") === win && !win.isDestroyed();
-    const active = () => Boolean(systemAudio && systemAudio.exitCode === null && !systemAudio.killed);
-    if (action === "status") return active() ? "on" : "off";
-    if (action === "stop") {
-        stopSystemAudio();
-        diagnosticCapture.audioRequested = false;
-        diagnosticCapture.audioMode = "none";
-        return "off";
-    }
-    if (action !== "choose" || pipeWireAudioPickerOpen) return "unavailable";
-
-    pipeWireAudioPickerOpen = true;
-    let child;
-    try {
-        const sources = (await listPipeWirePlayback()).slice(0, 12);
-        if (!sameBroadcast()) return "unavailable";
-        if (!sources.length) {
-            await electron.dialog.showMessageBox(mainWindow, {
-                type: "info", title: "Áudio da transmissão",
-                message: "Nenhum aplicativo com saída de áudio disponível.",
-                detail: "Reproduza som no aplicativo e tente novamente."
-            });
-            return "off";
+    const link = async () => {
+        if (linking || systemAudio !== child) return;
+        linking = true;
+        try {
+            const missing = pipeWireSystemAudioLinks(await listPipeWireObjects(), name);
+            if (systemAudio !== child) return;
+            await Promise.all(missing.map(([output, input]) => new Promise(resolve => {
+                execFile("pw-link", [String(output), String(input)], { timeout: 2000 }, error => {
+                    if (error && DEBUG_MODE) log("pw-link failed:", String(error).trim());
+                    resolve();
+                });
+            })));
+        } catch (err) {
+            log("PipeWire audio links:", String(err));
+        } finally {
+            linking = false;
         }
+    };
 
-        const { response } = await electron.dialog.showMessageBox(mainWindow, {
-            type: "question", title: "Áudio da transmissão",
-            message: "Escolha o aplicativo cujo áudio será transmitido.",
-            buttons: ["Cancelar", ...sources.map(({ name }, index) => `${index + 1}. ${name}`)],
-            defaultId: 0, cancelId: 0, noLink: true
-        });
-        const source = sources[response - 1];
-        if (!source || !sameBroadcast()) return active() ? "on" : "off";
-        const current = await listPipeWirePlayback();
-        if (!sameBroadcast() || !current.some(entry => entry.serial === source.serial)) return "off";
-
-        child = startPCM(win.webContents, "pw-record", pipeWireRecordArgs(source.serial));
-        const receivedPCM = await waitForPCM(child);
-        if (!sameBroadcast()) return "off";
-        if (!receivedPCM || systemAudio !== child) throw new Error("PipeWire stream produced no audio");
-
-        diagnosticCapture.audioRequested = true;
-        diagnosticCapture.audioMode = "application";
-        child.once("exit", () => {
-            if (sameBroadcast() && !systemAudio) {
-                diagnosticCapture.audioRequested = false;
-                diagnosticCapture.audioMode = "none";
-            }
-        });
-        return "on";
-    } catch (err) {
-        if (child && systemAudio === child) stopSystemAudio();
-        log("PipeWire audio unavailable:", String(err));
-        if (sameBroadcast()) {
-            await electron.dialog.showMessageBox(mainWindow, {
-                type: "warning", title: "Áudio da transmissão",
-                message: "Não foi possível iniciar a captura de áudio pelo PipeWire."
-            }).catch(() => {});
-        }
-        return "off";
-    } finally {
-        pipeWireAudioPickerOpen = false;
-    }
-});
+    const timer = setInterval(link, PIPEWIRE_LINK_INTERVAL);
+    const stop = () => clearInterval(timer);
+    child.once("spawn", link);
+    child.once("exit", stop);
+    child.once("error", stop);
+    return true;
+}

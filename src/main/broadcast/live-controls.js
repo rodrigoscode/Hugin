@@ -163,6 +163,13 @@ electron.ipcMain.handle("hugin:setBroadcastAudio", async (_e, request) => {
     if (!win || win.isDestroyed()) return null;
     const enable = Boolean(request?.enabled);
 
+    if (PORTAL_CAPTURE && pending?.portal) {
+        const capturing = Boolean(systemAudio && systemAudio.exitCode === null && !systemAudio.killed);
+        if (!enable) stopSystemAudio();
+        else if (!capturing) startPipeWireSystemAudio(win.webContents);
+        diagnosticCapture.audioMode = enable && systemAudio ? "system_excluding_discord" : "none";
+    }
+
     try {
         const trackCount = await win.webContents.executeJavaScript(`(${BROADCAST_AUDIO_SCRIPT})(${enable})`, true);
         log("live broadcast audio:", enable ? "on" : "off", "tracks:", trackCount);

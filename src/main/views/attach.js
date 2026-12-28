@@ -17,12 +17,12 @@ electron.ipcMain.handle("hugin:attachView", async (_e, request) => {
             run: diagnosticAlias(request.diagnosticContext?.run, "run"),
             operation: diagnosticAlias(request.diagnosticContext?.operation, "operation"),
             status: "requested", source: portal ? "screen" : sourceId ? (String(sourceId).startsWith("screen:") ? "screen" : "window") : "camera",
-            audioRequested: !portal && Boolean(audio), audioMode: "none"
+            audioRequested: Boolean(audio), audioMode: "none"
         });
         pending = portal || sourceId
             ? {
                   sourceId,
-                  audio: !portal && Boolean(audio),
+                  audio: Boolean(audio),
                   portal,
                   ...(captureReady ?? {}),
                   systemAudio: !portal && Boolean(audio) && String(sourceId).startsWith("screen:") && processLoopbackSupported()

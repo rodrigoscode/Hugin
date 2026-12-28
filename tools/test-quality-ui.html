@@ -6,8 +6,13 @@
 <pre id="result" data-status="running">Running</pre>
 <script src="../src/renderer/discord/compatibility.js"></script>
 <script src="../src/renderer/core/state.js"></script>
+<script src="../src/renderer/live/badges.js"></script>
 <script src="../src/renderer/stage/received-quality.js"></script>
 <script>
+    const livePreview = null;
+    const sharing = false;
+    function bindRowPreview() {}
+
     const fixture = document.getElementById('fixture');
     const assert = (value, message) => { if (!value) throw Error(message); };
     const jobs = new Map(), requests = [], passed = [];
@@ -87,6 +92,24 @@
         setDiscordCompatibility('test', true, ''); renderDiscordCompatibility();
         assert(!warning.isConnected && !document.getElementById('hugin-compatibility-details'), 'Compatibility warning did not recover');
         passed.push('Compatibility warning waits for grace and disappears after recovery');
+
+        fixture.insertAdjacentHTML('beforeend', `
+            <div class="voiceUser_test"><div class="content_test"><img src="https://cdn.discordapp.com/avatars/123456789012345678/avatar.png"></div></div>
+            <div class="voiceUser_test"><div class="content_test"><img src="https://cdn.discordapp.com/embed/avatars/0.png"></div></div>
+        `);
+        const [avatarRow, defaultRow] = fixture.querySelectorAll('.content_test');
+        const rows = voiceRowsByUser();
+        assert(rows.size === 1 && rows.get('123456789012345678') === avatarRow, 'Voice row identity failed without React props');
+        defaultRow.__reactFiber$fixture = { memoizedProps: { user: { id: '234567890123456789' } } };
+        assert(voiceRowsByUser().get('234567890123456789') === defaultRow, 'Default avatar lost React identity');
+        state.userId = '123456789012345678';
+        state.broadcasting = true;
+        syncLiveBadges();
+        assert(avatarRow.querySelector('[data-hugin-live]')?.textContent === 'Ao Vivo', 'Active broadcast did not get a badge');
+        state.broadcasting = false;
+        syncLiveBadges();
+        assert(!avatarRow.querySelector('[data-hugin-live]'), 'Badge remained after the broadcast ended');
+        passed.push('Voice rows use avatar fallback and show the badge only during the broadcast');
         result.dataset.status = 'pass'; result.textContent = passed.join('\n') + '\nPASS: ' + passed.length + ' scenarios';
     } catch (error) { finish(); result.dataset.status = 'fail'; result.textContent = error.stack; }
 </script>

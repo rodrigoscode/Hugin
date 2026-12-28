@@ -37,8 +37,11 @@ electron.ipcMain.on("hugin:portalCapture", (event, result) => {
         win.webContents.id !== event.sender.id || event.senderFrame !== win.webContents.mainFrame) return;
     if (result === "ready") {
         log("portal video track ready");
-        diagnosticCapture.status = "resolved";
-        recordDiagnostic("capture.resolved", { ...diagnosticCaptureContext(), source: "screen", audioMode: "none" });
+        const audio = pending.audio && startPipeWireSystemAudio(win.webContents);
+        const audioMode = audio ? "system_excluding_discord" : "none";
+        log("broadcast audio:", audio ? "system audio without Discord (PipeWire)" : "none");
+        Object.assign(diagnosticCapture, { status: "resolved", audioMode });
+        recordDiagnostic("capture.resolved", { ...diagnosticCaptureContext(), source: "screen", audioMode });
         pending.resolve();
     } else if (result === "failed") {
         pending.reject(new Error("O sistema não disponibilizou o vídeo da fonte selecionada."));

@@ -143,7 +143,7 @@ async function beginBroadcast(choice) {
         fps: state.fps
     };
 
-    const withAudio = !portal && Boolean(config.captureAudio && !choice.muteAudio);
+    const withAudio = Boolean(config.captureAudio && !choice.muteAudio);
     if (state.channelId !== channel || state.room !== room) return false;
     const operation = diagnosticOperation();
     recordDiagnostic("broadcast.requested", {

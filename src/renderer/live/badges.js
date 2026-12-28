@@ -9,20 +9,23 @@ const BADGE_MARK = "data-hugin-live";
 let hoveredVoiceRow = null;
 
 /**
- * Voice channel rows by Discord user id, read from each row's React props.
+ * Voice channel rows by Discord user id.
  */
 function voiceRowsByUser() {
     const rows = new Map();
 
     for (const row of document.querySelectorAll(VOICE_ROW_SELECTOR)) {
         let node = discordFiber(row);
-        if (!node) continue;
+        let userId;
         for (let depth = 0; node && depth < 8; depth++, node = node.return) {
-            const id = node.memoizedProps?.user?.id;
-            if (!id) continue;
-            rows.set(id, row);
-            break;
+            userId = node.memoizedProps?.user?.id;
+            if (userId) break;
         }
+        if (!userId) {
+            const avatar = row.querySelector(DISCORD_SELECTORS.avatars);
+            userId = /\/avatars\/(\d+)\//.exec(avatar?.getAttribute("src") ?? "")?.[1];
+        }
+        if (userId) rows.set(userId, row);
     }
 
     return rows;
